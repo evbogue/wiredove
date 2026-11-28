@@ -15,7 +15,7 @@ import { usePostPages } from './hooks/use-post-pages'
 import { usePreference } from './hooks/use-preview-state'
 import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readFeed, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, readStoredFeed, retryPost, saveComposerDraft } from './social'
 
-import { authorName, collectThreadRows, indexMessages, replyParentId, socialHref, socialRoute } from './messages'
+import { authorName, collectThread, indexMessages, replyParentId, socialHref, socialRoute } from './messages'
 import { DraftAttachmentsPreview, MediaAttachments, MediaPicker } from './MediaAttachments'
 import { HelpPopover } from './HelpPopover'
 import { MessageAuthorHeader } from './MessageAuthorHeader'
@@ -131,8 +131,11 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const target = route?.kind === 'message' ? messages.byId.get(route.id) : null
   const parentId = target && replyParentId(target)
   const selectedReplyId = loaded && parentId ? target.id : null
-  const parent = parentId && parentId !== target.id ? messages.byId.get(parentId) : null
-  const threadRows = target ? collectThreadRows(target, parent, expandedBranches, visibleReplies) : []
+  const { rows: threadRows, path: threadPath, boundaryId } = target
+    ? collectThread(target, messages.byId, expandedBranches, visibleReplies,
+      post => blocked(post.author) || moderation.muted?.includes(post.author) || moderation.hidden?.includes(post.id))
+    : { rows: [], path: new Set() }
+  const boundary = messages.byId.get(boundaryId)
   const threadIds = new Set(threadRows.map(row => row.post.id))
   const authorPosts = route?.kind === 'author' ? (messages.byAuthor.get(route.id) || []) : []
   const profile = route?.kind === 'author' ? profiles.get(route.id) : null
@@ -144,7 +147,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const missingId = route?.id && (route.kind === 'author'
     ? !blocked(route.id) && route.id !== identity && !authors.has(route.id) && !authorPosts.length
     : !target) ? route.id : null
-  const missingParent = parentId && !parent && !moderation.hidden?.includes(parentId) ? parentId : null
+  const missingParent = boundaryId && !boundary && !moderation.hidden?.includes(boundaryId) ? boundaryId : null
 
   useEffect(() => {
     if (!missingId) return
@@ -178,7 +181,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const localIds = new Set([...sentReplies.map(post => post.id), localPost?.id])
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
     usePostPages(pageablePosts, { view: pagedView, active, localIds })
-  const visiblePosts = target ? [target, parent, ...threadRows.map(row => row.post)] : visiblePage
+  const visiblePosts = target ? threadRows.map(row => row.post) : visiblePage
   const visibleIds = new Set(visiblePosts.filter(post => post && !blocked(post.author)).map(post => post.id))
   const placedInline = new Set()
   const repliesByParent = new Map()
@@ -200,7 +203,11 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
     if (!selectedReplyId) return
     const reply = selectedReply.current
     reply?.focus({ preventScroll: true })
-    reply?.scrollIntoView({ block: 'start' })
+    if (!reply) return
+    const previous = reply.previousElementSibling
+    const fits = previous && reply.getBoundingClientRect().bottom - previous.getBoundingClientRect().top <= window.innerHeight - 64
+    const anchor = fits ? previous : reply
+    anchor.scrollIntoView({ block: 'start' })
   }, [selectedReplyId])
 
   useEffect(() => {
@@ -300,7 +307,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
           versions={messages.edits.get(post.id) || []}
           replyCount={visibleReplies(post).length}
           branchExpanded={expandedBranches.has(post.id)}
-          onToggleBranch={threadIds.has(post.id) ? () => toggleBranch(post.id) : undefined}
+          onToggleBranch={threadIds.has(post.id) && !threadPath.has(post.id) ? () => toggleBranch(post.id) : undefined}
           hidden={moderation.hidden?.includes(post.id)} muted={moderation.muted?.includes(post.author)}
           blocked={blocked(post.author)} onCompose={beginComposition} onModerate={toggleModeration}
           composeDisabled={Boolean(busy) || pending !== false || identity === undefined} readOnly={readOnly} />
@@ -700,32 +707,25 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
         </details>
       )}
       {route?.kind === 'message' && target && (
-        <>
-          {parentId && (
-            <section aria-label="Parent message">
-              {parent && !blocked(parent.author)
-                ? renderPost(parent, { showParent: false })
-                : <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
-                    <a href={socialHref(parentId)}>{parent ? 'Parent author blocked' : 'Parent message unavailable'}</a>
-                  </Button>}
-            </section>
-          )}
-          {parentId ? (
-            <section ref={selectedReply} aria-label="Selected reply" tabIndex={-1} className="scroll-mt-14 focus:outline-none">
-              {renderPost(target, { showParent: false, selected: true })}
-            </section>
-          ) : renderPost(target, { showParent: false })}
-          {threadRows.length > 0 && (
-            <ol aria-label="Thread replies" className="thread-replies ms-1 space-y-3 border-s border-input sm:ms-2">
-              {threadRows.map(({ post, depth }) => (
-                <li key={post.id} ref={post.id === latestReply?.id ? sentReply : null}
-                  className={'scroll-mt-14 ' + (depth > 2 ? 'thread-branch thread-branch-deep' : depth === 2 ? 'thread-branch' : '')}>
-                  {renderPost(post, { showParent: depth > 1 })}
-                </li>
-              ))}
-            </ol>
-          )}
-        </>
+        <ol aria-label="Thread" className="thread-replies space-y-3">
+          {boundaryId && <li className="scroll-mt-14">
+            <Button asChild variant="ghost" size="sm" className="text-muted-foreground">
+              <a href={socialHref(boundaryId)}>{boundary && blocked(boundary.author) ? 'Parent author blocked'
+                : boundary || moderation.hidden?.includes(boundaryId) ? 'Parent message concealed' : 'Parent message unavailable'}</a>
+            </Button>
+          </li>}
+          {threadRows.map(({ post, depth }) => {
+            const selected = Boolean(parentId && post.id === target.id)
+            return <li key={post.id} ref={selected ? selectedReply : post.id === latestReply?.id ? sentReply : null}
+              tabIndex={selected ? -1 : undefined} aria-current={selected ? 'location' : undefined}
+              aria-label={selected ? 'Selected reply' : undefined}
+              className="scroll-mt-14 focus:outline-none" style={{ '--thread-depth': Math.min(depth, 3) }}>
+              <div className={depth ? 'thread-child' : undefined}>
+                {renderPost(post, { showParent: depth > 1, selected })}
+              </div>
+            </li>
+          })}
+        </ol>
       )}
       {(!route || searching || (route.kind === 'author' && !blocked(route.id))) &&
         visiblePage.filter(post => !placedInline.has(post.id)).map(post => renderPost(post))}

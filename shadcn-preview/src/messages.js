@@ -61,18 +61,39 @@ export function indexMessages(records) {
   return { posts, byId, byAuthor, edits, replies }
 }
 
-export function collectThreadRows(root, parent, expanded, repliesFor) {
-  const seen = new Set([root.id, parent?.id])
-  const stack = repliesFor(root).map(post => ({ post, depth: 1 }))
+export function collectThread(target, byId, expanded, repliesFor, concealed) {
+  const path = new Set([target.id])
+  const pathChild = new Map()
+  let root = target
+  let boundaryId
+  while (!concealed(root)) {
+    const id = replyParentId(root)
+    if (!id || path.has(id)) break
+    const parent = byId.get(id)
+    if (!parent || concealed(parent)) {
+      boundaryId = id
+      break
+    }
+    pathChild.set(id, root.id)
+    path.add(id)
+    root = parent
+  }
+
   const rows = []
+  const seen = new Set([boundaryId])
+  const stack = [{ post: root, depth: boundaryId ? 1 : 0 }]
   while (stack.length) {
     const row = stack.pop()
     if (seen.has(row.post.id)) continue
     seen.add(row.post.id)
     rows.push(row)
-    if (expanded.has(row.post.id)) {
-      for (const post of repliesFor(row.post)) stack.push({ post, depth: row.depth + 1 })
+    if (concealed(row.post) || !(path.has(row.post.id) || expanded.has(row.post.id))) continue
+    const replies = repliesFor(row.post)
+    const next = pathChild.get(row.post.id)
+    for (const post of replies) {
+      if (post.id !== next) stack.push({ post, depth: row.depth + 1 })
     }
+    if (next) stack.push({ post: byId.get(next), depth: row.depth + 1 })
   }
-  return rows
+  return { rows, path, boundaryId }
 }

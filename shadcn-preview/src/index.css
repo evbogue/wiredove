@@ -134,29 +134,16 @@
 @layer components {
   .thread-replies {
     --thread-gutter: 0.625rem;
+  }
+
+  .thread-child {
+    @apply border-s border-input;
+    margin-inline-start: calc((var(--thread-depth) - 1) * var(--thread-gutter));
     padding-inline-start: var(--thread-gutter);
-  }
-
-  .thread-branch {
-    position: relative;
-    margin-inline-start: var(--thread-gutter);
-  }
-
-  .thread-branch::before,
-  .thread-branch-deep::after {
-    @apply pointer-events-none absolute -top-3 bottom-0 border-s border-input;
-    inset-inline-start: calc(-1 * var(--thread-gutter));
-  }
-
-  .thread-branch::before {
-    content: "";
   }
 
   @variant md {
     .thread-replies { --thread-gutter: 1rem; }
-    .thread-branch-deep { margin-inline-start: calc(2 * var(--thread-gutter)); }
-    .thread-branch-deep::before { inset-inline-start: calc(-2 * var(--thread-gutter)); }
-    .thread-branch-deep::after { content: ""; }
   }
 
   .preview-post-body {
