@@ -5,7 +5,7 @@ import { acceptPeerBlob, primePeerFeed } from './peer-sync'
 import { preparePeerStorage } from './peer-apds'
 import { attachMediaRoom, setMediaRelay } from './peer-media'
 
-export const defaultRelay = 'wss://pub.wiredove.net/'
+export const defaultRelay = document.querySelector('meta[name="apds-relay"]')?.content || 'wss://pub.wiredove.net/'
 const relayPreference = 'wiredove-shadcn:default-relay-enabled'
 const roomPreference = 'wiredove-shadcn:trystero-enabled'
 let startup

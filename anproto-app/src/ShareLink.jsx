@@ -8,7 +8,8 @@ import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { socialHref } from './messages'
 
-const shareOrigin = import.meta.env.WIREDOVE_PREVIEW_SHARE_ORIGIN
+const shareOrigin = document.querySelector('meta[name="public-share-origin"]')?.content ||
+  import.meta.env.WIREDOVE_PREVIEW_SHARE_ORIGIN
 
 export function ShareLink({ id, label = 'Share', className, variant = 'ghost', iconOnly = false }) {
   const [open, setOpen] = useState(false)

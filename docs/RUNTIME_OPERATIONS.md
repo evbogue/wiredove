@@ -182,7 +182,10 @@ DATA_DIR=/absolute/path/to/app-data HOST=127.0.0.1 PORT=8793 node serve-app-node
 ```
 
 Use a dedicated writable `DATA_DIR`. The application archive, media, and
-notification keys use that directory. For shadcn.anproto.com, build with
+notification keys use that directory. Set `SITE_TITLE` on each application service
+to customize the browser tab title. Set `APDS_RELAY_URL` to the site's public
+WebSocket relay URL. `VAPID_CONFIG_PATH` can point at an existing notification key
+file when upgrading a deployment. For shadcn.anproto.com, build with
 `WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com` and set
 `WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to that
 origin in the service. The browser

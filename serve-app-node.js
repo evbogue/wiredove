@@ -1,4 +1,4 @@
-import { access } from 'node:fs/promises'
+import { readFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createWiredoveHandler, createWorkspaceGitGateway } from './legacy-wiredove/server/handler.js'
@@ -7,19 +7,36 @@ import { createStaticHandler } from './legacy-wiredove/server/static.js'
 
 const project = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(project, 'anproto-app/dist')
-const { DATA_DIR, HOST = '127.0.0.1', PORT = '8793' } = process.env
+const {
+  DATA_DIR, HOST = '127.0.0.1', PORT = '8793', SITE_TITLE, APDS_RELAY_URL,
+  VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN,
+} = process.env
 
 if (!DATA_DIR) throw new Error('Set DATA_DIR to a dedicated ANProto App state directory')
-await access(resolve(root, 'index.html'))
+const escapeHtml = value => value.replace(/[&<>"]/g, character => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;',
+})[character])
+let shell = await readFile(resolve(root, 'index.html'), 'utf8')
+if (SITE_TITLE?.trim()) {
+  shell = shell.replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(SITE_TITLE.trim()) + '</title>')
+}
+if (APDS_RELAY_URL && !['ws:', 'wss:'].includes(new URL(APDS_RELAY_URL).protocol)) {
+  throw Error('APDS_RELAY_URL must be a WebSocket URL')
+}
+const siteMetadata = [
+  ['apds-relay', APDS_RELAY_URL], ['public-share-origin', WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
+].filter(([, value]) => value).map(([name, value]) =>
+  '<meta name="' + name + '" content="' + escapeHtml(value) + '">').join('\n')
+if (siteMetadata) shell = shell.replace('</head>', () => siteMetadata + '\n</head>')
 const backend = await createWiredoveHandler({
   root,
-  env: { ...process.env, DATA_DIR: resolve(DATA_DIR), VAPID_CONFIG_PATH: resolve(DATA_DIR, 'vapid.json') },
+  env: { ...process.env, DATA_DIR: resolve(DATA_DIR), VAPID_CONFIG_PATH: VAPID_CONFIG_PATH ? resolve(VAPID_CONFIG_PATH) : resolve(DATA_DIR, 'vapid.json') },
 })
 const shareAssets = createStaticHandler({ root: resolve(project, 'legacy-wiredove') })
 const shareAssetPaths = new Set(['/public-share.css', '/wiredove-share-bird.png'])
 const apiPaths = new Set(['/api/application', '/api/media', '/api/share'])
 const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])
-const previewFiles = new Set(['/', '/index.html', '/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
+const previewFiles = new Set(['/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
 const readPaths = /^(?:\/(?:blobs|media)\/.+|\/api\/(?:public-record|git\/.+)|\/sync\/status|\/[A-Za-z0-9_-]{8,43})$/
 
 const sourceRepo = process.env.WIREDOVE_PREVIEW_SOURCE_REPO
@@ -29,6 +46,11 @@ if (sourceGateway && !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo || '')) throw Error(
 const server = createNodeServer(async request => {
   const { pathname, search } = new URL(request.url)
   const read = request.method === 'GET' || request.method === 'HEAD'
+  if (read && (pathname === '/' || pathname === '/index.html')) {
+    return new Response(request.method === 'HEAD' ? null : shell, { headers: {
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
+    } })
+  }
   if (sourceGateway) {
     const transport = '/git/' + sourceRepo + '.git/'
     const advertise = request.method === 'GET' && pathname === transport + 'info/refs' && search === '?service=git-upload-pack'
