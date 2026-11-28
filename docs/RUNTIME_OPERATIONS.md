@@ -203,7 +203,14 @@ file when upgrading a deployment. On wiredove.net, set
 `APDS_BROWSER_DATABASE=wiredovedbversion1` to retain same-origin browser
 identities and APDS storage from the legacy site. Set
 `WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to the
-site's HTTPS origin. The browser can also replicate from configured peers.
+site's HTTPS origin. Set `APDS_ORIGIN` to the site's APDS relay origin
+(for example `https://apds.anproto.com`) to make APDS the authoritative
+store for signed records: the application backend and the public share
+lookups read and write through APDS instead of the local disk archive
+(`legacy-wiredove/server/apds-record-store.js`). Without `APDS_ORIGIN` the
+local archive stays the record source (pre-cutover mode); the production
+cutover flips the variable after the staged migration in
+`docs/APDS_STORAGE_WORK_ORDER.md`. The browser can also replicate from configured peers.
 An optional `WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
 
 ### ANProto App production deployment

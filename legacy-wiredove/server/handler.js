@@ -4,6 +4,7 @@ import { resolve } from 'node:path'
 import { createNotificationsService } from '../notifications_server.js'
 import { createAndFsMediaService } from '../andfs_media_server.js'
 import { createApplicationBackend } from '../application_backend.js'
+import { createApdsRecordStore } from './apds-record-store.js'
 import { createPublicShare } from './public-share.js'
 import { createStaticHandler } from './static.js'
 
@@ -153,7 +154,13 @@ export async function createWiredoveHandler({ env = processEnv, root = cwd(), no
   const onSaved = record => {
     notifications.confirmPost(record).catch(error => console.warn('Post notification failed', error.message))
   }
-  const application = await createApplicationBackend({ dataDir: applicationDir, onSaved })
+  // APDS is the record source once APDS_ORIGIN is set; without it the local
+  // disk archive stays the record source (pre-cutover mode, removed at the
+  // approved cutover). Both expose readRecords + handleRequest, so the share
+  // handler needs no change.
+  const application = env.APDS_ORIGIN
+    ? await createApdsRecordStore({ origin: env.APDS_ORIGIN, dataDir: applicationDir, onSaved })
+    : await createApplicationBackend({ dataDir: applicationDir, onSaved })
   async function notifyHostedPost(response) {
     const receipt = await response.json()
     if (receipt.status !== 'published' || receipt.relayed === false || !/^[A-Za-z0-9+/]{43}=$/.test(receipt.id)) return
