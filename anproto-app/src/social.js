@@ -141,7 +141,8 @@ let storage
 export function openIdentity(hosted) {
   storage ||= (async () => {
     const { apds } = await import(/* @vite-ignore */ apdsURL)
-    await apds.start(databaseName(hosted))
+    const existingDatabase = document.querySelector('meta[name="apds-browser-database"]')?.content
+    await apds.start(existingDatabase || databaseName(hosted))
     return apds
   })().catch(error => { storage = null; throw error })
   return storage

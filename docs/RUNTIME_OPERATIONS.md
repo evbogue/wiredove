@@ -185,21 +185,48 @@ Use a dedicated writable `DATA_DIR`. The application archive, media, and
 notification keys use that directory. Set `SITE_TITLE` on each application service
 to customize the browser tab title. Set `APDS_RELAY_URL` to the site's public
 WebSocket relay URL. `VAPID_CONFIG_PATH` can point at an existing notification key
-file when upgrading a deployment. For shadcn.anproto.com, build with
-`WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com` and set
-`WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to that
-origin in the service. The browser
-can also replicate from its configured peers. An optional
-`WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
+file when upgrading a deployment. On wiredove.net, set
+`APDS_BROWSER_DATABASE=wiredovedbversion1` to retain same-origin browser
+identities and APDS storage from the legacy site. Set
+`WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to the
+site's HTTPS origin. The browser can also replicate from configured peers.
+An optional `WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
 
-On evbogue.com, `shadcn-wiredove.service` serves ANProto App on loopback
-port 8793. The reverse proxy handles public HTTPS. On update, install the
-new source and build under `/opt/shadcn-wiredove-releases/`, then point
-the unit at that release with `ExecStart=/usr/bin/node serve-app-node.js`
-while retaining `/var/lib/shadcn-wiredove`.
-For rollback, restore the previous unit and restart the service.
+### ANProto App production deployment
 
-### Production ANBot source for ANProto App
+Both domains use the same verified source checkout under
+`/opt/anproto-app-releases/<commit>`, with separate systemd units and state:
+
+| Domain | Unit | Loopback port | State |
+| --- | --- | --- | --- |
+| anproto.com | `anproto-app-anproto.service` | 8795 | `/var/lib/shadcn-wiredove` |
+| wiredove.net | `anproto-app-wiredove.service` | 8796 | `/root/wiredove/data` |
+
+Run `git push` through the local publishing remote first. On the server, clone
+or fetch the reviewed GitHub commit into a fresh release directory, verify HEAD,
+install the locked dependencies, and build. Set
+`WIREDOVE_PREVIEW_SOURCE_REPO=QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI`
+for the build while this is the public historical source repository. Back up both
+unit files, change their `WorkingDirectory`, reload systemd and restart the
+units. Check both titles and compare their public JavaScript hashes to the build.
+Restore the previous unit files and restart to roll back a release.
+
+The proxy redirects shadcn.anproto.com to anproto.com, retaining path and query.
+The disabled legacy Wiredove unit and the old anproto.com checkout are retained
+for rollback. The pre-cutover proxy map is at
+`/root/deploy-backups/anproto-app-domains-before-7f91d09.json`. The Wiredove service
+retains its existing VAPID key and media storage.
+
+The existing pub.wiredove.net APDS relay remains active. The two additional
+services `apds-wiredove.service` and `apds-anproto.service` use separate stores on
+loopback ports 9001 and 9002. They peer over WebSocket. The
+`apds-replication.timer` checks and repairs missing signed records once per minute.
+Use `journalctl -u apds-replication.service` to review recent successful pulls and
+any errors. Wiredove uses apds.wiredove.net. The second public APDS hostname
+requires a DNS record and a matching TLS certificate before enabling it in the
+Anproto app service.
+
+### Historical public ANBot source for ANProto App
 
 The dedicated shadcn-wiredove-anbot.service serves Wiredove master on production
 loopback port 18794. Its publication and signing state live in
@@ -208,29 +235,9 @@ The public clone URL is
 `https://shadcn.anproto.com/git/QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI.git`.
 Keep the existing local ANBot publication as a separate mirror.
 
-For each change, fetch production master, reconcile before pushing, then use
-the signed ANBot CLI through SSH. The forwarded port matches the server's
-authentication origin. Run the tunnel in a separate terminal for the push.
-
-```sh
-ssh -N -o ExitOnForwardFailure=yes -L 127.0.0.1:18794:127.0.0.1:18794 root@evbogue.com
-```
-
-```sh
-repo=QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI
-git fetch "https://shadcn.anproto.com/git/$repo.git" master
-git merge-base --is-ancestor FETCH_HEAD HEAD
-node ../anbot/anbot.mjs push --branch master --data "$HOME/.anbot" --url "http://127.0.0.1:18794/git/$repo.git"
-git ls-remote "https://shadcn.anproto.com/git/$repo.git" refs/heads/master
-```
-
-For an authorized deployment, clone master from the production loopback ANBot
-URL into a fresh release checkout. Compare HEAD to the reviewed commit before
-installing dependencies or building. Export WIREDOVE_PREVIEW_SOURCE_REPO with
-the production repository hash for the build and service, and keep
-WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com for the build.
-Set WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:18794 in the service unit.
-The separate WORKSPACE_GIT_UPSTREAM continues serving other workspace records.
-Retain the previous unit and release, switch WorkingDirectory and ExecStart, then verify the
-live bundle, repository overview and a fresh public clone against the reviewed
-commit. Pushing source and switching the running release are separate operations.
+The service keeps the existing repository record and signed history available
+under `https://anproto.com/git/QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI.git`.
+The previous staging URL redirects to this origin. Direct deploy-host pushes are
+outside the current local-first workflow. Production Git bundle replication
+still needs a publishing identity compatible with the existing public repository.
+Until then the application release pulls the verified GitHub branch.
