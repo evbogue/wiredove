@@ -5,11 +5,9 @@ import { flushSync } from 'react-dom'
 import { ArrowLeft, FolderGit2, createLucideIcon, MessagesSquare, PanelsTopLeft, Radio, Search, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Feed } from './Feed'
 import { searchQuery, socialHref, socialTarget } from './messages'
@@ -146,13 +144,15 @@ export default function App() {
             </label>
           </div>
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <div className="flex shrink-0 items-center gap-1.5" title="Workspace view">
-              <Label htmlFor="workspace-view" className="cursor-pointer">
-                <PanelsTopLeft aria-hidden="true" className="size-4" />
-                <span className="sr-only">Workspace</span>
-              </Label>
-              <Switch id="workspace-view" checked={workspace} onCheckedChange={checked => setMode(checked ? 'workspace' : 'social')} />
-            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button variant={workspace ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0 sm:size-10"
+                  aria-label="Workspace view" aria-pressed={workspace} onClick={() => setMode(workspace ? 'social' : 'workspace')}>
+                  <PanelsTopLeft aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>{workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}</TooltipContent>
+            </Tooltip>
             <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
               <a href="#peers" aria-label="Peers" aria-current={peers ? 'page' : undefined} title="Peers"><Radio aria-hidden="true" /></a>
             </Button>
