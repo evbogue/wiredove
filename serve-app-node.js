@@ -8,7 +8,7 @@ import { createStaticHandler } from './legacy-wiredove/server/static.js'
 const project = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(project, 'anproto-app/dist')
 const {
-  DATA_DIR, HOST = '127.0.0.1', PORT = '8793', SITE_TITLE, APDS_RELAY_URL, APDS_BROWSER_DATABASE,
+  DATA_DIR, HOST = '127.0.0.1', PORT = '8793', SITE_TITLE, APDS_RELAY_URL, APDS_ALTERNATE_RELAY_URL, APDS_BROWSER_DATABASE,
   VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN,
 } = process.env
 
@@ -20,11 +20,14 @@ let shell = await readFile(resolve(root, 'index.html'), 'utf8')
 if (SITE_TITLE?.trim()) {
   shell = shell.replace(/<title>[^<]*<\/title>/, () => '<title>' + escapeHtml(SITE_TITLE.trim()) + '</title>')
 }
-if (APDS_RELAY_URL && !['ws:', 'wss:'].includes(new URL(APDS_RELAY_URL).protocol)) {
-  throw Error('APDS_RELAY_URL must be a WebSocket URL')
+for (const [name, address] of Object.entries({ APDS_RELAY_URL, APDS_ALTERNATE_RELAY_URL })) {
+  if (address && !['ws:', 'wss:'].includes(new URL(address).protocol)) {
+    throw Error(name + ' must be a WebSocket URL')
+  }
 }
 const siteMetadata = [
-  ['apds-relay', APDS_RELAY_URL], ['apds-browser-database', APDS_BROWSER_DATABASE],
+  ['apds-relay', APDS_RELAY_URL], ['apds-alternate-relay', APDS_ALTERNATE_RELAY_URL],
+  ['apds-browser-database', APDS_BROWSER_DATABASE],
   ['public-share-origin', WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
 ].filter(([, value]) => value).map(([name, value]) =>
   '<meta name="' + name + '" content="' + escapeHtml(value) + '">').join('\n')

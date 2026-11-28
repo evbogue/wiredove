@@ -224,6 +224,8 @@ loopback ports 9001 and 9002. They peer over WebSocket. The
 Use `journalctl -u apds-replication.service` to review recent successful pulls and
 any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
 `wss://apds.anproto.com/`. Each public hostname routes to its own relay store.
+Set `APDS_ALTERNATE_RELAY_URL` to the other site's relay. It appears in Peers
+and connects only when the user selects Connect.
 
 ### Historical public ANBot source for ANProto App
 

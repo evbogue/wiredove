@@ -25,8 +25,10 @@ function connectionSnapshot() {
 }
 
 export default function Peers() {
-  const [savedRelays, setSavedRelays] = usePreference('peer-relays', JSON.stringify([defaultRelay]))
-  const relays = JSON.parse(savedRelays)
+  const [savedRelays, setSavedRelays] = usePreference('peer-relays', '[]')
+  const alternateRelay = document.querySelector('meta[name="apds-alternate-relay"]')?.content
+  const customRelays = JSON.parse(savedRelays)
+  const relays = [...new Set([defaultRelay, alternateRelay, ...customRelays].filter(Boolean))]
   const [address, setAddress] = useState('')
   const [pending, setPending] = useState(false)
   const [error, setError] = useState('')
@@ -59,7 +61,7 @@ export default function Peers() {
     void change(() => {
       const url = relayAddress(address)
       if (relays.includes(url)) throw new Error('This relay is already listed.')
-      setSavedRelays(JSON.stringify([...relays, url]))
+      setSavedRelays(JSON.stringify([...customRelays, url]))
       setAddress('')
     })
   }
