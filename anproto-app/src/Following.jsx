@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Users } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -10,7 +11,7 @@ export function FollowButton({ selected, onClick, name }) {
     aria-label={'Follow ' + name} onClick={onClick}>{selected ? 'Following' : 'Follow'}</Button>
 }
 
-export function ChoosePeople({ authors, profiles, messages, identity, moderation, follows, choose }) {
+export function ChoosePeople({ authors, profiles, messages, identity, moderation, follows, choose, onOpen }) {
   const [query, setQuery] = useState('')
   const [open, setOpen] = useState(false)
   const needle = query.trim().toLowerCase()
@@ -32,8 +33,16 @@ export function ChoosePeople({ authors, profiles, messages, identity, moderation
       <FollowButton name={name} selected={follows.has(id)} onClick={() => choose(id, !follows.has(id))} />
     </li>)
   }
-  return <Sheet open={open} onOpenChange={value => { setOpen(value); setQuery('') }}>
-    <SheetTrigger asChild><Button size="sm" variant="outline">Choose people</Button></SheetTrigger>
+  return <Sheet open={open} onOpenChange={value => {
+    setOpen(value)
+    setQuery('')
+    if (value) onOpen()
+  }}>
+    <SheetTrigger asChild>
+      <Button size="icon-sm" variant="outline" aria-label="Choose people" title="Choose people">
+        <Users aria-hidden="true" />
+      </Button>
+    </SheetTrigger>
     <SheetContent className="flex min-h-0 flex-col">
       <SheetHeader><SheetTitle>Choose people</SheetTitle>
         <SheetDescription>Follows are saved for this identity in this browser.</SheetDescription></SheetHeader>

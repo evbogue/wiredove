@@ -634,7 +634,8 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
           {['Everyone', 'Following'].map(label => <Button key={label} size="sm" aria-pressed={view === label}
             variant={view === label ? 'secondary' : 'ghost'} onClick={() => setView(label)}>{label}</Button>)}
         </div>
-        {following && <ChoosePeople {...{ authors, profiles, messages, identity, moderation, follows, choose }} />}
+        <ChoosePeople {...{ authors, profiles, messages, identity, moderation, follows, choose }}
+          onOpen={() => setView('Following')} />
       </div>}
       {!route && pendingCount > 0 && (
         <div className="sticky top-12 z-10 flex justify-center py-2">
