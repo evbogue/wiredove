@@ -14,7 +14,15 @@ export function socialTarget(hash) {
   return { id, legacy }
 }
 
+export function searchQuery(hash) {
+  if (!hash.startsWith('?')) return null
+  const query = hash.slice(1)
+  try { return decodeURIComponent(query) } catch { return query }
+}
+
 export function socialRoute(hash, messages, authors, identity) {
+  const query = searchQuery(hash)
+  if (query !== null) return { kind: 'search', query }
   const target = socialTarget(hash)
   if (!target) return null
   const { id, legacy } = target

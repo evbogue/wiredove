@@ -162,8 +162,13 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   }
 
   const latestReply = sentReplies.at(-1)
-  const pagedView = !route ? 'feed' : route.kind === 'author' ? 'author:' + route.id : null
-  const pageablePosts = !route ? (recentReady ? messages.posts.filter(post => !blocked(post.author)) : [])
+  const searching = route?.kind === 'search'
+  const needle = searching ? route.query.toUpperCase() : ''
+  const pagedView = searching ? hash : !route ? 'feed' : route.kind === 'author' ? 'author:' + route.id : null
+  const pageablePosts = searching ? messages.posts.filter(post => {
+    const latest = messages.edits.get(post.id)?.[0] || post
+    return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
+  }) : !route ? (recentReady ? messages.posts.filter(post => !blocked(post.author)) : [])
     : route.kind === 'author' && !blocked(route.id) ? authorPosts : []
   const localIds = new Set([...sentReplies.map(post => post.id), localPost?.id])
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
@@ -173,6 +178,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const placedInline = new Set()
   const repliesByParent = new Map()
   for (const reply of sentReplies) {
+    if (searching) break
     const parentId = replyParentId(reply)
     if (!visibleIds.has(parentId) || blocked(reply.author)
         || (target && (visibleIds.has(reply.id) || threadIds.has(parentId)))) continue
@@ -656,7 +662,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
             )}
             messageDisabled={Boolean(busy) || pending !== false}
             onUnblock={() => toggleModeration('blocked', route.id)} />
-        : <h2 className={route ? 'font-semibold' : 'sr-only'}>{route?.kind === 'message' ? 'Thread' : route ? 'Lookup' : 'Feed'}</h2>}
+        : <h2 className={route ? 'font-semibold' : 'sr-only'}>{searching ? 'Search results' : route?.kind === 'message' ? 'Thread' : route ? 'Lookup' : 'Feed'}</h2>}
       {!readOnly && profileMessage && renderInlineComposer(composition)}
       {loading && <p role="status" className="text-muted-foreground">Loading feed…</p>}
       {feedError && (
@@ -707,7 +713,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
           )}
         </>
       )}
-      {(!route || (route.kind === 'author' && !blocked(route.id))) &&
+      {(!route || searching || (route.kind === 'author' && !blocked(route.id))) &&
         visiblePage.filter(post => !placedInline.has(post.id)).map(post => renderPost(post))}
       {hasMore && (
         <div ref={sentinel} className="flex justify-center">
@@ -729,12 +735,12 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
           {!online && <Button variant="link" asChild><a href="#peers">Open Peers</a></Button>}
         </Empty>
       )}
-      {!missingId && !loading && !feedError && (route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !messages.posts.length) && (
+      {!missingId && !loading && !feedError && (searching ? !pageablePosts.length : route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !messages.posts.length) && (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-            <EmptyTitle>{route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : 'No posts yet'}</EmptyTitle>
-            {route && route.kind !== 'author' && <EmptyDescription>This ID was not found in the current feed source.</EmptyDescription>}
+            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : 'No posts yet'}</EmptyTitle>
+            {route && !searching && route.kind !== 'author' && <EmptyDescription>This ID was not found in the current feed source.</EmptyDescription>}
           </EmptyHeader>
         </Empty>
       )}

@@ -2,8 +2,9 @@ import { gitHref } from './git-route.js'
 import { birdPaths } from '../../client/ui/wiredove-bird.js'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, FolderGit2, createLucideIcon, MessagesSquare, PanelsTopLeft, Radio, SquarePen, X } from 'lucide-react'
+import { ArrowLeft, FolderGit2, createLucideIcon, MessagesSquare, PanelsTopLeft, Radio, Search, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { toast } from 'sonner'
@@ -11,7 +12,7 @@ import { Toaster } from '@/components/ui/sonner'
 import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { Feed } from './Feed'
-import { socialHref, socialTarget } from './messages'
+import { searchQuery, socialHref, socialTarget } from './messages'
 import { useHash, usePreference } from './hooks/use-preview-state'
 import { readPublicIdentity, remotePreviewFeed } from './social'
 import { Profile } from './Profile'
@@ -53,6 +54,10 @@ function WorkspaceSidebar({ repository, profile }) {
 
 export default function App() {
   const hash = useHash()
+  const searchInput = useRef(null)
+  useEffect(() => {
+    searchInput.current.value = searchQuery(hash) ?? ''
+  }, [hash])
   const [mode, setMode] = usePreference('view', 'social')
   const [draft, setDraft] = usePreference('draft', '')
   const composer = useRef(null)
@@ -127,6 +132,18 @@ export default function App() {
               </Button>
             )}
             {workspace && <SidebarTrigger className="size-10 md:hidden" aria-label="Open Workspace navigation" />}
+            <label className="relative flex min-w-8 items-center max-sm:focus-within:absolute max-sm:focus-within:inset-x-2 max-sm:focus-within:z-10 max-sm:focus-within:bg-sidebar">
+              <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
+              <Input ref={searchInput} type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search"
+                className="w-8 pl-7 max-sm:placeholder:text-transparent max-sm:focus:w-full sm:w-40"
+                onChange={event => {
+                  const value = event.target.value
+                  location.hash = value ? '?' + encodeURI(value) : ''
+                }}
+                onKeyDown={event => {
+                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+                }} />
+            </label>
           </div>
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <div className="flex shrink-0 items-center gap-1.5" title="Workspace view">
