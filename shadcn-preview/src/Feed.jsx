@@ -1,3 +1,5 @@
+import { useFollows } from './hooks/use-follows'
+import { ChoosePeople, FollowButton } from './Following'
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft, KeyRound, MessagesSquare, Trash2, X } from 'lucide-react'
@@ -75,6 +77,9 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const reviewHeading = useRef(null)
   const [openComposition, setComposition] = useState(null)
   const composition = openComposition?.identity === identity ? openComposition : null
+  const { follows, choose } = useFollows(identity)
+  const [view, setView] = useState('Everyone')
+  const following = Boolean(identity) && view === 'Following'
   const [policy, setPolicy] = usePreference('message-moderation', '{}')
   const actionField = useRef(null)
   const replyTrigger = useRef(null)
@@ -164,11 +169,11 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const latestReply = sentReplies.at(-1)
   const searching = route?.kind === 'search'
   const needle = searching ? route.query.toUpperCase() : ''
-  const pagedView = searching ? hash : !route ? 'feed' : route.kind === 'author' ? 'author:' + route.id : null
+  const pagedView = searching ? hash : !route ? (following ? 'following:' + identity : 'feed') : route.kind === 'author' ? 'author:' + route.id : null
   const pageablePosts = searching ? messages.posts.filter(post => {
     const latest = messages.edits.get(post.id)?.[0] || post
     return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
-  }) : !route ? (recentReady ? messages.posts.filter(post => !blocked(post.author)) : [])
+  }) : !route ? (recentReady ? messages.posts.filter(post => !blocked(post.author) && (!following || follows.has(post.author))) : [])
     : route.kind === 'author' && !blocked(route.id) ? authorPosts : []
   const localIds = new Set([...sentReplies.map(post => post.id), localPost?.id])
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
@@ -178,7 +183,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const placedInline = new Set()
   const repliesByParent = new Map()
   for (const reply of sentReplies) {
-    if (searching) break
+    if (searching || (!route && following)) break
     const parentId = replyParentId(reply)
     if (!visibleIds.has(parentId) || blocked(reply.author)
         || (target && (visibleIds.has(reply.id) || threadIds.has(parentId)))) continue
@@ -617,6 +622,13 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const loading = !loaded || (!route && !recentReady)
   return (
     <div className="space-y-5">
+      {!route && identity && <div className="flex flex-wrap items-center gap-2">
+        <div role="group" aria-label="Social feed" className="flex gap-1">
+          {['Everyone', 'Following'].map(label => <Button key={label} size="sm" aria-pressed={view === label}
+            variant={view === label ? 'secondary' : 'ghost'} onClick={() => setView(label)}>{label}</Button>)}
+        </div>
+        {following && <ChoosePeople {...{ authors, profiles, messages, identity, moderation, follows, choose }} />}
+      </div>}
       {!route && pendingCount > 0 && (
         <div className="sticky top-12 z-10 flex justify-center py-2">
           <Button size="sm" onClick={showNewPosts}>
@@ -651,6 +663,8 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
       )}
       {route?.kind === 'author'
         ? <AuthorProfile id={route.id} profile={profile} blocked={blocked(route.id)} name={profileName}
+            followControl={identity && route.id !== identity && authors.has(route.id) &&
+              <FollowButton name={profileName} selected={follows.has(route.id)} onClick={() => choose(route.id, !follows.has(route.id))} />}
             onMessage={!readOnly && route.id !== identity
               ? event => beginComposition('message', null, '', event, route.id) : undefined}
             saveStatus={profileSaveStatus?.id === route.id && ownProfilePage ? profileSaveStatus.message : ''}
@@ -735,11 +749,11 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
           {!online && <Button variant="link" asChild><a href="#peers">Open Peers</a></Button>}
         </Empty>
       )}
-      {!missingId && !loading && !feedError && (searching ? !pageablePosts.length : route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !messages.posts.length) && (
+      {!missingId && !loading && !feedError && (searching ? !pageablePosts.length : route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !pageablePosts.length) && (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : 'No posts yet'}</EmptyTitle>
+            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : following ? (follows.size ? 'No posts from people you follow yet' : 'Choose people to start your Following feed') : 'No posts yet'}</EmptyTitle>
             {route && !searching && route.kind !== 'author' && <EmptyDescription>This ID was not found in the current feed source.</EmptyDescription>}
           </EmptyHeader>
         </Empty>

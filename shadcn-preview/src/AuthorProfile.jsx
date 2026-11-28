@@ -8,7 +8,7 @@ import { PostBody } from './PostBody'
 import { shortPublicKey } from './messages'
 import { ShareLink } from './ShareLink'
 
-export function AuthorProfile({ id, name, profile, blocked, onUnblock, onMessage, profileEditControl, messageDisabled, saveStatus }) {
+export function AuthorProfile({ id, name, profile, blocked, onUnblock, onMessage, followControl, profileEditControl, messageDisabled, saveStatus }) {
   const links = profile?.links?.value || []
   async function copyKey() {
     try {
@@ -34,6 +34,7 @@ export function AuthorProfile({ id, name, profile, blocked, onUnblock, onMessage
           {blocked
             ? <Button variant="outline" size="sm" onClick={onUnblock}>Unblock author</Button>
             : <div className="flex gap-2">
+                {followControl}
                 {profileEditControl}
                 {onMessage && <Button variant="outline" size="icon-sm" aria-label="Write public message" title="Write public message"
                   disabled={messageDisabled} onClick={onMessage}><MessageSquare /></Button>}
