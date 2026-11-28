@@ -59,7 +59,7 @@ function markdownHTML(blocks, webID, imagePaths) {
   }).join('')
 }
 
-function card(post, webID, imagePaths, appHref, playbackPaths) {
+function card(post, webID, imagePaths, appHref, playbackPaths, avatarPath) {
   const author = nameOf(post)
   const initials = Array.from(author).slice(0, 2).join('').toUpperCase()
   const date = new Date(post.timestamp)
@@ -72,14 +72,17 @@ function card(post, webID, imagePaths, appHref, playbackPaths) {
   const player = path ? `<div class="playback"><span>${label}</span><${tag} controls${inline} preload="metadata" src="${escape(path)}" aria-label="${label}"></${tag}></div>`
     : playable ? `<p>${label} (${kind} unavailable)</p>` : ''
   const body = playable ? attachmentDisplayBody(post.parsed) : post.parsed.body
+  const avatar = avatarPath
+    ? `<img src="${escape(avatarPath)}" alt="" loading="lazy">`
+    : escape(initials)
   return `<article class="card"><header class="card-header">
-    <a class="avatar" href="/${webID(post.author)}" aria-label="${escape(author)}">${escape(initials)}</a>
+    <a class="avatar" href="/${webID(post.author)}" aria-label="${escape(author)}">${avatar}</a>
     <div><a class="author" href="/${webID(post.author)}">${escape(author)}</a>
     <a class="date" href="${escape(appHref(post.id))}"><time datetime="${date.toISOString()}" title="${date.toISOString()}">${human(post.timestamp)}</time></a></div>
   </header><div class="body">${markdownHTML(parseMessageBody(body), webID, imagePaths)}${player}</div></article>`
 }
 
-export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, previewImage, imagePaths, playbackPaths }) {
+export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar }) {
   const name = nameOf(post || profile)
   const title = clip(name, 100) + ' on Wiredove'
   const parsed = (post || profile).parsed
@@ -87,6 +90,10 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
   const description = clip(textFrom(parseMessageBody(body)), 200) || title
   const image = canonicalOrigin + (previewImage?.path || '/wiredove-share-bird.png')
   const imageAlt = altText(previewImage?.alt) || 'Wiredove'
+  const avatarFor = item => avatarPaths?.get(item.id)
+  const profileAvatarImage = profileAvatar
+    ? `<img src="${escape(profileAvatar)}" alt="" loading="lazy">`
+    : escape(Array.from(name).slice(0, 2).join('').toUpperCase())
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -100,9 +107,9 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 <header class="bar"><div><span class="bar-brand" role="img" aria-label="Wiredove">${bird}</span>
 <a class="button" href="${escape(appHref(id))}" aria-label="App" title="App">${appIcon}</a></div></header>
 <main>
-${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths)}`
-      : `<section class="card profile"><h1>${escape(name)}</h1><p class="key">${escape(id)}</p>
+${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths, avatarFor(parent)) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths, avatarFor(post))}`
+      : `<section class="card profile"><header class="card-header"><a class="avatar" href="/${webID(profile.author)}" aria-label="${escape(name)}">${profileAvatarImage}</a><div><h1>${escape(name)}</h1><p class="key">${escape(id)}</p></div></header>
       ${typeof profile.parsed.bio === 'string' ? '<div class="body">' + markdownHTML(parseMessageBody(profile.parsed.bio), webID, imagePaths) + '</div>' : ''}
-      </section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths)).join('')}`}
+      </section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item))).join('')}`}
 </main></body></html>`
 }

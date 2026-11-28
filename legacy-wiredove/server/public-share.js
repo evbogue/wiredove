@@ -142,6 +142,26 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     }))
   }
 
+  // A post carries the author's profile photo in its signed frontmatter
+  // (`image`), a snapshot of the photo at post time. Resolve it to a
+  // servable /media/ path the same way post images are resolved, or null
+  // when the photo is missing or unavailable — the card then keeps its
+  // initials fallback. Accepts AndFS references (/#hash, absolute #hash,
+  // /media/hash), a bare 43-char base64url hash, and a bare 44-char
+  // standard-base64 hash (the APDS-era profile format).
+  async function resolveAvatarPath(image) {
+    if (typeof image !== 'string' || !image.trim()) return null
+    let hash = null
+    const reference = andfsImageMetadata(image, canonicalOrigin)
+    if (reference) hash = reference.andfs
+    else if (/^[A-Za-z0-9_-]{43}$/.test(image)) hash = image
+    else if (/^[A-Za-z0-9+/]{43}=$/.test(image)) {
+      hash = image.slice(0, 43).replace(/\+/g, '-').replace(/\//g, '_')
+    }
+    if (!hash) return null
+    return localMediaPath(hash, mime => /^image\/(png|jpeg|webp|gif)$/.test(mime))
+  }
+
   return async function handleShare(request) {
     const url = new URL(request.url)
     const token = url.pathname.slice(1)
@@ -198,9 +218,12 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     const imagePaths = new Map(await Promise.all([...paths].map(async ([src, path]) => [src, await path])))
     const firstImage = displayed && imageReferences(parseMessageBody(displayed.parsed.body)).find(image => imagePaths.get(image.src))
     const previewImage = firstImage && { path: imagePaths.get(firstImage.src), alt: firstImage.alt }
+    const avatarPaths = new Map(await Promise.all(cards.map(async item =>
+      [item.id, await resolveAvatarPath(item.parsed.image)])))
+    const profileAvatar = profile ? await resolveAvatarPath(profile.parsed.image) : null
     const html = renderSharePage({ canonicalOrigin, canonical,
       id: signedID(id), post: displayed, profile, parent: displayedParent, items: displayedItems,
-      webID, appHref, previewImage, imagePaths, playbackPaths })
+      webID, appHref, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar })
     return new Response(request.method === 'HEAD' ? null : html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',

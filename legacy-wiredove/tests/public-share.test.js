@@ -31,7 +31,10 @@ test('public shares resolve signed content, reserve collision-safe aliases, and 
   const video = await protocol.compose(key, '/#' + videoID, {
     type: 'video', mime: 'video/mp4', andfs: videoID, media_url: '/#' + videoID, media_name: 'Phone clip.mp4',
   })
-  for (const record of [parent, reply, audio, video]) {
+  const withPhoto = await protocol.compose(key, 'Photo post', { name: 'Author <name>', image: '/#' + image })
+  const barePhoto = await protocol.compose(key, 'Bare hash photo post', { name: 'Author <name>', image: image + '=' })
+  const noPhoto = await protocol.compose(key, 'No photo post', { name: 'Author <name>', image: '/#' + 'C'.repeat(43) })
+  for (const record of [parent, reply, audio, video, withPhoto, barePhoto, noPhoto]) {
     const response = await archive.handleRequest(new Request(origin + '/api/application', { method: 'POST', body: JSON.stringify(record) }))
     assert.equal(response.status, 200)
   }
@@ -73,6 +76,14 @@ test('public shares resolve signed content, reserve collision-safe aliases, and 
   assert(!html.includes('>Parent message<'))
   assert(html.includes('Author &lt;name&gt;'))
   assert(!html.includes('<script>'))
+  assert(html.includes('aria-label="Author &lt;name&gt;">AU</a>'))
+  const withPhotoHTML = await (await request('/' + webID(withPhoto.id))).text()
+  assert(withPhotoHTML.includes('<a class="avatar" href="/' + webID(reply.author) + '" aria-label="Author &lt;name&gt;"><img src="/media/' + image + '" alt=""'))
+  const barePhotoHTML = await (await request('/' + webID(barePhoto.id))).text()
+  assert(barePhotoHTML.includes('<a class="avatar" href="/' + webID(reply.author) + '" aria-label="Author &lt;name&gt;"><img src="/media/' + image + '" alt=""'))
+  const noPhotoHTML = await (await request('/' + webID(noPhoto.id))).text()
+  assert(noPhotoHTML.includes('aria-label="Author &lt;name&gt;">AU</a>'))
+  assert(!noPhotoHTML.includes('<img src="/media/' + 'C'.repeat(43) + '"'))
   assert(html.includes('class="bar-brand"'))
   assert(html.includes('M16 7h.01'))
   assert(html.includes('aria-label="App" title="App"'))
