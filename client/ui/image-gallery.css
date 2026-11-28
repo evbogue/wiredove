@@ -46,9 +46,13 @@ wiredove-image-gallery.image-gallery-card[data-count="1"] { grid-template-column
 .image-gallery-card .image-gallery-cell.image-pending {
   display: block; width: 100%; aspect-ratio: 1; overflow: hidden; border-radius: 8px;
 }
-.image-gallery-card[data-count="1"] .image-gallery-cell { aspect-ratio: 4 / 3; max-height: min(480px, 65vh); }
+.image-gallery-card[data-count="1"] .image-gallery-cell {
+  --tile-ratio: 1.333333;
+  justify-self: center;
+  width: min(100%, calc(min(480px, 65vh) * var(--tile-ratio)));
+  aspect-ratio: var(--tile-ratio);
+}
 .image-gallery-card[data-count="1"] .image-gallery-tile img { object-fit: contain; }
-.image-gallery-card[data-count="1"] .image-gallery-portrait { width: min(100%, 480px, 65vh); }
 .image-gallery-card[data-count="1"] .image-gallery-portrait img { object-fit: cover; }
 .image-gallery-card .image-gallery-cell .image-gallery-tile {
   position: absolute; inset: 0; display: block; width: 100%; height: 100%; padding: 0;
