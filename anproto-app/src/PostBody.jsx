@@ -9,11 +9,14 @@ import { resolvePeerImage } from './peer-sync'
 import { previewMediaStore } from './social'
 import { appendFormattedText } from '../../legacy-wiredove/client/ui/body.js'
 import { mediaMime } from '../../legacy-wiredove/client/ui/hash-media.js'
+import { gitHref } from './git-route.js'
 
 let legacyStore
 const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, rootMargin: '0px' }
 
 function resolvePostLink(href) {
+  const commit = /^#workspace\/git\/([A-Za-z0-9_-]{43})\/commit\?rev=([a-f0-9]{40})$/.exec(href)
+  if (commit) return gitHref({ repo: commit[1], kind: 'commit', rev: commit[2] })
   if (/^\/media\/[A-Za-z0-9_-]{43}$/.test(href)) return href
   if (href.startsWith('/#') && isMessageHash(href.slice(2))) return href.slice(1)
   return undefined
