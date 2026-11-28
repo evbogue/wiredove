@@ -131,6 +131,17 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     }
   }
 
+  async function localLegacyPath(hash, accepts) {
+    if (!readMedia) return null
+    const path = '/blobs/' + encodeURIComponent(hash)
+    try {
+      const media = await readMedia(new Request(canonicalOrigin + path, { method: 'HEAD' }))
+      return media?.ok && accepts(media.headers.get('Content-Type') || '') ? path : null
+    } catch {
+      return null
+    }
+  }
+
   async function resolveImages(blocks, paths) {
     await Promise.all(imageReferences(blocks).map(async image => {
       if (paths.has(image.src)) return
@@ -144,22 +155,31 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
 
   // A post carries the author's profile photo in its signed frontmatter
   // (`image`), a snapshot of the photo at post time. Resolve it to a
-  // servable /media/ path the same way post images are resolved, or null
-  // when the photo is missing or unavailable — the card then keeps its
-  // initials fallback. Accepts AndFS references (/#hash, absolute #hash,
+  // servable path the same way post images are resolved, or null when the
+  // photo is missing or unavailable — the card then keeps its initials
+  // fallback. Accepts AndFS references (/#hash, absolute #hash,
   // /media/hash), a bare 43-char base64url hash, and a bare 44-char
-  // standard-base64 hash (the APDS-era profile format).
+  // standard-base64 hash (the APDS-era profile format). A 44-char hash is
+  // tried at /media/ first (an AndFS manifest in base64 form), then at the
+  // legacy blob route, which fetches the photo from the relay when needed.
   async function resolveAvatarPath(image) {
     if (typeof image !== 'string' || !image.trim()) return null
     let hash = null
+    let legacyHash = null
     const reference = andfsImageMetadata(image, canonicalOrigin)
     if (reference) hash = reference.andfs
     else if (/^[A-Za-z0-9_-]{43}$/.test(image)) hash = image
     else if (/^[A-Za-z0-9+/]{43}=$/.test(image)) {
+      legacyHash = image
       hash = image.slice(0, 43).replace(/\+/g, '-').replace(/\//g, '_')
     }
-    if (!hash) return null
-    return localMediaPath(hash, mime => /^image\/(png|jpeg|webp|gif)$/.test(mime))
+    const isImage = mime => /^image\/(png|jpeg|webp|gif)$/.test(mime)
+    if (hash) {
+      const served = await localMediaPath(hash, isImage)
+      if (served) return served
+    }
+    if (legacyHash) return localLegacyPath(legacyHash, isImage)
+    return null
   }
 
   return async function handleShare(request) {

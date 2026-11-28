@@ -147,6 +147,51 @@ test('concurrent uploads respect quota and duplicate uploads are idempotent', as
   } finally { await f.close(); }
 });
 
+test('legacy APDS profile photos are fetched once from the relay, verified, cached, and served', async () => {
+  const png = Uint8Array.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3, 4])
+  const pngDataUrl = 'data:image/png;base64,' + Buffer.from(png).toString('base64')
+  const pngHash = await an.hash(pngDataUrl)
+  const textDataUrl = 'data:text/plain;base64,' + Buffer.from('not an image').toString('base64')
+  const textHash = await an.hash(textDataUrl)
+  const tamperedHash = 'Z'.repeat(43) + '='
+  let relayFetches = 0
+  const relay = async url => {
+    relayFetches++
+    if (url === 'http://relay.test/' + pngHash) return new Response(pngDataUrl)
+    if (url === 'http://relay.test/' + textHash) return new Response(textDataUrl)
+    if (url === 'http://relay.test/' + tamperedHash) return new Response(pngDataUrl)
+    return new Response('not found', { status: 404 })
+  }
+  const f = await fixture({ legacyUpstream: 'http://relay.test', fetchImpl: relay })
+  try {
+    const encoded = encodeURIComponent(pngHash)
+    const first = await f.fetchImpl('http://wiredove.test/blobs/' + encoded)
+    assert.equal(first.status, 200)
+    assert.equal(first.headers.get('content-type'), 'image/png')
+    assert.deepEqual(new Uint8Array(await first.arrayBuffer()), png)
+    assert.equal(relayFetches, 1)
+    const head = await f.fetchImpl('http://wiredove.test/blobs/' + encoded, { method: 'HEAD' })
+    assert.equal(head.status, 200)
+    assert.equal(head.headers.get('content-length'), String(png.length))
+    assert.equal((await head.arrayBuffer()).byteLength, 0)
+    assert.equal(relayFetches, 1, 'the second request served from disk')
+    await f.restart()
+    const afterRestart = await f.fetchImpl('http://wiredove.test/blobs/' + encoded)
+    assert.equal(afterRestart.status, 200)
+    assert.deepEqual(new Uint8Array(await afterRestart.arrayBuffer()), png)
+    assert.equal(relayFetches, 1, 'the cached photo survived restart')
+    assert.equal((await f.fetchImpl('http://wiredove.test/blobs/' + encodeURIComponent(textHash))).status, 404, 'non-images are never served')
+    assert.equal((await f.fetchImpl('http://wiredove.test/blobs/' + encodeURIComponent(tamperedHash))).status, 404, 'bytes whose hash does not match are never served')
+    const unknown = 'A'.repeat(43) + '='
+    assert.equal((await f.fetchImpl('http://wiredove.test/blobs/' + encodeURIComponent(unknown))).status, 404)
+    const fetched = relayFetches
+    assert.equal((await f.fetchImpl('http://wiredove.test/blobs/' + encodeURIComponent(unknown))).status, 404)
+    assert.equal(relayFetches, fetched, 'a missing photo is not re-fetched within the cooldown')
+    assert.equal(await f.fetchImpl('http://wiredove.test/blobs/not-a-hash'), null, 'a malformed hash is left for the other handlers')
+    assert.deepEqual(await fs.readdir(`${f.dataDir}/legacy-blobs`), [pngHash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '') + '.bin'])
+  } finally { await f.close(); }
+});
+
 test('uploader rejects missing server confirmation and reader rejects tampering and signed size mismatch', async () => {
   const f = await fixture();
   try {

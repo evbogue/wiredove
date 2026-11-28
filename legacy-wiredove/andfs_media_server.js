@@ -1,4 +1,5 @@
 import * as fs from 'node:fs/promises'
+import { createHash } from 'node:crypto'
 import { an } from './vendor/anproto/an.js'
 import { createAndFS, MAX_MANIFEST, validHash } from './vendor/andfs/andfs.js'
 import { diskStore, memoryStore } from './vendor/andfs/stores.js'
@@ -6,6 +7,22 @@ import { diskStore, memoryStore } from './vendor/andfs/stores.js'
 import { DEFAULT_MEDIA_MIME as PUBLIC_MIME } from './client/andfs.js'
 
 const SIGNATURE_HASH = /^[A-Za-z0-9+/]{43}=$/
+// APDS-era blob hashes: 44-character standard base64 (SHA-256 with padding).
+const BLOB_HASH = /^[A-Za-z0-9+/=]{44}$/
+const toBase64Url = hash => hash.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+// Legacy profile photos arrive as data URLs; only image payloads are served.
+const LEGACY_DATA_URL = /^data:image\/(png|jpe?g|gif|webp);base64,([A-Za-z0-9+/=]+)$/
+const sniffImageType = bytes => {
+  if (!bytes || bytes.length < 4) return null
+  if (bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4E && bytes[3] === 0x47) return 'image/png'
+  if (bytes[0] === 0xFF && bytes[1] === 0xD8 && bytes[2] === 0xFF) return 'image/jpeg'
+  if (bytes[0] === 0x47 && bytes[1] === 0x49 && bytes[2] === 0x46) return 'image/gif'
+  if (bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes.length > 11 && bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50) {
+    return 'image/webp'
+  }
+  return null
+}
 const json = (value, status = 200) => new Response(JSON.stringify(value), {
   status,
   headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' }
@@ -61,11 +78,17 @@ export async function createAndFsMediaService({
   dataDir = './data',
   maxMediaBytes = 32 * 1024 * 1024,
   quotaBytes = 1024 * 1024 * 1024,
-  maxUploadsPerHour = 20
+  maxUploadsPerHour = 20,
+  legacyUpstream = 'https://pub.wiredove.net',
+  fetchImpl = fetch,
+  legacyMaxBytes = 8 * 1024 * 1024,
+  legacyQuotaBytes = 256 * 1024 * 1024
 } = {}) {
   const andfsDir = `${dataDir}/andfs`
   const mediaDir = `${dataDir}/media`
+  const legacyDir = `${dataDir}/legacy-blobs`
   await fs.mkdir(mediaDir, { recursive: true })
+  await fs.mkdir(legacyDir, { recursive: true })
   const store = await diskStore(andfsDir)
   const files = createAndFS({ store })
   const media = new Map()
@@ -166,6 +189,81 @@ export async function createAndFsMediaService({
     }
   }
 
+  // Legacy APDS profile photos: 44-character blob hashes whose bytes live on
+  // the APDS relay, not in the AndFS store. Served from disk when present;
+  // otherwise fetched once from the relay, verified (SHA-256 of the data-URL
+  // string must equal the hash, exactly as APDS clients verify), decoded to
+  // raw image bytes, and cached. Only images are stored or served.
+  const legacyFetching = new Map()
+  const legacyMissing = new Map()
+  const legacyFile = hash => `${legacyDir}/${toBase64Url(hash)}.bin`
+  const legacyTotalBytes = async () => {
+    let total = 0
+    for (const entry of await fs.readdir(legacyDir, { withFileTypes: true }).catch(() => [])) {
+      if (!entry.isFile()) continue
+      total += (await fs.stat(`${legacyDir}/${entry.name}`).catch(() => ({ size: 0 }))).size
+    }
+    return total
+  }
+  const fetchLegacy = hash => {
+    const missingAt = legacyMissing.get(hash)
+    if (missingAt && Date.now() - missingAt < 60000) return Promise.resolve(null)
+    if (legacyFetching.has(hash)) return legacyFetching.get(hash)
+    const pending = (async () => {
+      if (!legacyUpstream) return null
+      let response
+      try {
+        response = await fetchImpl(legacyUpstream.replace(/\/$/, '') + '/' + hash,
+          { signal: AbortSignal.timeout(10000), redirect: 'error' })
+      } catch {
+        return null
+      }
+      if (!response.ok || !response.body) {
+        await response.body?.cancel().catch(() => {})
+        return null
+      }
+      const encoded = await readLimited(response.body, legacyMaxBytes).catch(() => null)
+      if (!encoded) return null
+      if (createHash('sha256').update(encoded).digest('base64') !== hash) return null
+      const match = LEGACY_DATA_URL.exec(new TextDecoder().decode(encoded))
+      if (!match) return null
+      let raw
+      try { raw = Buffer.from(match[2], 'base64') } catch { return null }
+      if (!sniffImageType(raw)) return null
+      try {
+        if ((await legacyTotalBytes()) + raw.length > legacyQuotaBytes) return null
+        const temp = `${legacyFile(hash)}.${crypto.randomUUID()}.tmp`
+        try {
+          await fs.writeFile(temp, raw)
+          await fs.rename(temp, legacyFile(hash))
+        } finally {
+          await fs.unlink(temp).catch(() => {})
+        }
+      } catch {
+        return null
+      }
+      return raw
+    })()
+    legacyFetching.set(hash, pending)
+    pending.then(
+      bytes => {
+        if (!bytes) legacyMissing.set(hash, Date.now())
+        else legacyMissing.delete(hash)
+      },
+      () => legacyMissing.set(hash, Date.now())
+    ).finally(() => legacyFetching.delete(hash))
+    return pending
+  }
+  const legacyResponse = async (request, hash) => {
+    let bytes = await fs.readFile(legacyFile(hash)).catch(() => null)
+    if (!bytes) bytes = await fetchLegacy(hash)
+    if (!bytes) return new Response(null, { status: 404, headers: unavailableHeaders })
+    const mime = sniffImageType(bytes)
+    if (!mime) return new Response(null, { status: 404, headers: unavailableHeaders })
+    const headers = new Headers({ ...publicHeaders, 'content-type': mime, 'content-length': String(bytes.length) })
+    return new Response(request.method === 'HEAD' ? null : bytes, { headers })
+  }
+
   const unavailableHeaders = { ...publicHeaders, 'cache-control': 'no-store' }
 
   const blockResponse = async (request, id) => {
@@ -223,6 +321,18 @@ export async function createAndFsMediaService({
           const response = await enqueueUpload(request)
           for (const [key, value] of Object.entries(uploadHeaders)) response.headers.set(key, value)
           return response
+        }
+      }
+      // Legacy APDS blobs: 44-character hashes. Anything else under /blobs/
+      // falls through to the AndFS match below and the other handlers
+      // (notably anblob:v1: ids).
+      const legacyMatch = /^\/blobs\/([^/]+)$/.exec(url.pathname)
+      if (legacyMatch && ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) {
+        let hash = null
+        try { hash = decodeURIComponent(legacyMatch[1]) } catch {}
+        if (hash && BLOB_HASH.test(hash)) {
+          if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: publicHeaders })
+          return await legacyResponse(request, hash)
         }
       }
       const match = /^\/(blobs|media)\/([A-Za-z0-9_-]{43})$/.exec(url.pathname)

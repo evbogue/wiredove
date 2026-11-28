@@ -169,6 +169,20 @@ origin to send App and timestamp links to its hash routes. Configure the
 prototype to read the same archive as the share server. Loopback HTTP is
 supported for local review.
 
+## Legacy APDS profile photos
+
+Posts carry the author's profile photo in signed frontmatter, and older
+photos are APDS blobs referenced by a 44-character base64 hash. The media
+service serves those at `GET /blobs/<hash>` (percent-encode the hash). On
+a cache miss it fetches the data URL from the APDS relay, verifies
+SHA-256 of the bytes equals the hash, decodes the image, and caches the
+raw bytes under `DATA_DIR/legacy-blobs/` (8 MiB per photo, 256 MiB total).
+Only images are stored or served; anything else stays unavailable and the
+page keeps its initials fallback. Set `LEGACY_BLOB_UPSTREAM` to the relay
+origin (default `https://pub.wiredove.net`); set it empty to serve local
+cache only. Share pages resolve a 44-character photo at `/media/` first,
+then at this route.
+
 ## ANProto App runtime
 
 From the repository root, install the backend and frontend dependencies, build
