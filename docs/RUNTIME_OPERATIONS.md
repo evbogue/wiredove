@@ -222,9 +222,8 @@ services `apds-wiredove.service` and `apds-anproto.service` use separate stores 
 loopback ports 9001 and 9002. They peer over WebSocket. The
 `apds-replication.timer` checks and repairs missing signed records once per minute.
 Use `journalctl -u apds-replication.service` to review recent successful pulls and
-any errors. Wiredove uses apds.wiredove.net. The second public APDS hostname
-requires a DNS record and a matching TLS certificate before enabling it in the
-Anproto app service.
+any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
+`wss://apds.anproto.com/`. Each public hostname routes to its own relay store.
 
 ### Historical public ANBot source for ANProto App
 
