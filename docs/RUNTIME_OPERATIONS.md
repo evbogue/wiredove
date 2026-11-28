@@ -1,10 +1,16 @@
-# Wiredove runtime operations
+# Application runtime operations
+
+This runbook covers [ANProto App](#anproto-app-runtime) and the [original Wiredove runtime](#legacy-wiredove-runtime).
+
+## Legacy Wiredove runtime
+
+Run the commands in this section from `legacy-wiredove/`. The old site and embeds run from this directory. ANProto App also imports shared modules from it.
 
 This file is the single current runbook for Wiredove runtime operations: the
 default Node server, checks, Docker, and production cutover/rollback. Detailed
 procedures live here so there is exactly one current authority; other documents
 only point here. Dated deployment evidence stays where it was recorded: the
-"Production release verified" session entries in [../AGENTS.md](../AGENTS.md),
+"Production release verified" session entries in [legacy agent notes](../legacy-wiredove/AGENTS.md),
 whose older Deno-only deployment procedure is preserved verbatim and labeled
 historical, and [HOST_PROXY_WORK_ORDER.md](HOST_PROXY_WORK_ORDER.md) for the independent
 host services, which are outside the application runtime. Completed consolidation evidence lives in the [recovery guide](SECOND_NODE_RECOVERY.md),
@@ -29,7 +35,7 @@ Browser CDN imports are browser dependencies, not Node server dependencies.
    the existing snapshot or local fixtures.
 3. For sync testing, start a separate, persistent local APDS relay seeded with
    the relevant posts, heads and legacy image blobs. In a local-only checkout,
-   point `makeWs` in [connect.js](../connect.js) at the loopback relay and
+   point `makeWs` in [connect.js](../legacy-wiredove/connect.js) at the loopback relay and
    disable the public `makeRoom('wiredovev1')` connection. Set
    `FEED_ROWS_UPSTREAM` to the local HTTP upstream serving feed rows. The Node
    server's feed setting only affects server-side feed requests. Browser alias
@@ -94,13 +100,14 @@ VAPID key across restart with the same volume. CI does not deploy services.
 Read `/root/AGENTS.md` and `systemctl cat wiredove.service` before operating the
 host. Preserve `/root/wiredove` and its production-only changes. Fetch source,
 create a detached release worktree at the reviewed commit, install production npm
-dependencies and link `data` to `/root/wiredove/data`. Keep port 8081 and
+dependencies in `legacy-wiredove/` and link its `data` to `/root/wiredove/data`. Keep port 8081 and
 `VAPID_CONFIG_PATH=/root/wiredove/config.json`.
 
 Stage Node on another loopback port with a separate data directory and a private
 copy of the existing config. Never run concurrent Node/Deno writers on live data.
 Back up the service unit, data and config with private permissions. Stop Wiredove,
-then change only WorkingDirectory and ExecStart (`/usr/bin/node serve-node.js`),
+then set WorkingDirectory to the release’s `legacy-wiredove/` directory and
+ExecStart to `/usr/bin/node serve-node.js`,
 reload systemd and start it. Verify service logs, public asset SHA-256, media and
 isolated read-only browser smoke. Retain the old release and Deno executable.
 
@@ -114,7 +121,7 @@ The shared TLS proxy and HTTP redirect are separate releases. Other hosted apps
 are outside Wiredove's migration. See
 [HOST_PROXY_WORK_ORDER.md](HOST_PROXY_WORK_ORDER.md); keeping Deno
 installed is deliberate, not an application dependency. Production status and
-observed validation are recorded in [../AGENTS.md](../AGENTS.md).
+observed validation are recorded in [legacy agent notes](../legacy-wiredove/AGENTS.md).
 
 ## Verified application release — 2026-11-04
 
@@ -122,7 +129,7 @@ Production runs Node 22.22.0 from `/root/wiredove-release-0086c74`. Previous Den
 release `a25a0be` and private unit/data/config backup at
 `/root/deploy-backups/wiredove-node-0086c74/` are retained. All 112 persisted files
 matched backup after cutover; public source hashes and read-only mobile browser
-smoke passed. See [../AGENTS.md](../AGENTS.md) for checks and scope. The independent proxy remains Deno.
+smoke passed. See [legacy agent notes](../legacy-wiredove/AGENTS.md) for checks and scope. The independent proxy remains Deno.
 
 ## Shared application closeout release — 2026-11-07
 
@@ -155,32 +162,41 @@ bird as the prototype otherwise. The App button opens the shared post or profile
 and starts local sync. Each post timestamp also opens its post in the app.
 Readers can create an identity from the app.
 
-The shadcn preview can use the same public share server by starting Vite
+ANProto App can use the same public share server by starting Vite
 with `WIREDOVE_PREVIEW_SHARE_BACKEND` set to that server's origin. Set
 `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` on the share server to the prototype's
 origin to send App and timestamp links to its hash routes. Configure the
 prototype to read the same archive as the share server. Loopback HTTP is
 supported for local review.
 
-## Standalone shadcn preview
+## ANProto App runtime
 
-Build the preview from the pinned Wiredove release with
-`WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com` and run
-`node serve-preview-node.js` from that release with production Node
-dependencies installed. Set `DATA_DIR` to a dedicated writable directory
-and set `WIREDOVE_PUBLIC_SHARE_ORIGIN` and
-`WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to `https://shadcn.anproto.com`.
-The application archive and media use this preview's storage. The browser
+From the repository root, install the backend and frontend dependencies, build
+the app, and start its standalone server:
+
+```sh
+npm --prefix legacy-wiredove ci --omit=dev
+npm --prefix anproto-app ci
+npm --prefix anproto-app run build
+DATA_DIR=/absolute/path/to/app-data HOST=127.0.0.1 PORT=8793 node serve-app-node.js
+```
+
+Use a dedicated writable `DATA_DIR`. The application archive, media, and
+notification keys use that directory. For shadcn.anproto.com, build with
+`WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com` and set
+`WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to that
+origin in the service. The browser
 can also replicate from its configured peers. An optional
 `WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
 
-On evbogue.com, `shadcn-wiredove.service` serves the preview on loopback
+On evbogue.com, `shadcn-wiredove.service` serves ANProto App on loopback
 port 8793. The reverse proxy handles public HTTPS. On update, install the
 new source and build under `/opt/shadcn-wiredove-releases/`, then point
-the unit at that release while retaining `/var/lib/shadcn-wiredove`.
-For rollback, restore the previous unit and restart the preview service.
+the unit at that release with `ExecStart=/usr/bin/node serve-app-node.js`
+while retaining `/var/lib/shadcn-wiredove`.
+For rollback, restore the previous unit and restart the service.
 
-### Production ANBot source for the preview
+### Production ANBot source for ANProto App
 
 The dedicated shadcn-wiredove-anbot.service serves Wiredove master on production
 loopback port 18794. Its publication and signing state live in
@@ -210,8 +226,8 @@ URL into a fresh release checkout. Compare HEAD to the reviewed commit before
 installing dependencies or building. Export WIREDOVE_PREVIEW_SOURCE_REPO with
 the production repository hash for the build and service, and keep
 WIREDOVE_PREVIEW_SHARE_BACKEND=https://shadcn.anproto.com for the build.
-Set WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:18794 in the preview unit.
+Set WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:18794 in the service unit.
 The separate WORKSPACE_GIT_UPSTREAM continues serving other workspace records.
-Retain the previous unit and release, switch WorkingDirectory, then verify the
+Retain the previous unit and release, switch WorkingDirectory and ExecStart, then verify the
 live bundle, repository overview and a fresh public clone against the reviewed
 commit. Pushing source and switching the running release are separate operations.

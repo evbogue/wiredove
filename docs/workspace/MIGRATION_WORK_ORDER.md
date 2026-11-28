@@ -31,8 +31,8 @@ the live startup module and service worker matched the release. The prior
 Wiredove service unit is saved at
 `/root/deploy-backups/wiredove-anbot-startup.zvXwFn/wiredove-anbot.service`.
 
-The [shadcn/ui preview](../../shadcn-preview/README.md) is a parallel local
-entry point for evaluating a shared component system. It covers a verified
+The [ANProto App](../../anproto-app/README.md) is the successor to the original
+Wiredove application. The initial shadcn/ui preview covered a verified
 plain-text feed, signed preview posting and retry, repository files, and
 browser settings. Chromium smoke checks exercised the disposable local
 archive and fixture Git responses at desktop and mobile widths. The preview’s

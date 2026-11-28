@@ -1,7 +1,7 @@
 # Wiredove shared styles and buttons
 
-Use [Wiredove's existing theme](../../style.css) as the color source
-for both views. The [application stylesheet](../../client/application.css)
+Use [Wiredove's existing theme](../../legacy-wiredove/style.css) as the color source
+for both views. The [application stylesheet](../../legacy-wiredove/client/application.css)
 already imports it into the application shadow root. Keep control variants
 and state styles in the shared theme. Limit view-specific CSS to layout and
 content needs such as diff overflow or feed width.

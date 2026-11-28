@@ -1,0 +1,53 @@
+import { access } from 'node:fs/promises'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { createWiredoveHandler, createWorkspaceGitGateway } from './legacy-wiredove/server/handler.js'
+import { createNodeServer } from './legacy-wiredove/server/node-http.js'
+import { createStaticHandler } from './legacy-wiredove/server/static.js'
+
+const project = fileURLToPath(new URL('.', import.meta.url))
+const root = resolve(project, 'anproto-app/dist')
+const { DATA_DIR, HOST = '127.0.0.1', PORT = '8793' } = process.env
+
+if (!DATA_DIR) throw new Error('Set DATA_DIR to a dedicated ANProto App state directory')
+await access(resolve(root, 'index.html'))
+const backend = await createWiredoveHandler({
+  root,
+  env: { ...process.env, DATA_DIR: resolve(DATA_DIR), VAPID_CONFIG_PATH: resolve(DATA_DIR, 'vapid.json') },
+})
+const shareAssets = createStaticHandler({ root: resolve(project, 'legacy-wiredove') })
+const shareAssetPaths = new Set(['/public-share.css', '/wiredove-share-bird.png'])
+const apiPaths = new Set(['/api/application', '/api/media', '/api/share'])
+const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])
+const previewFiles = new Set(['/', '/index.html', '/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
+const readPaths = /^(?:\/(?:blobs|media)\/.+|\/api\/(?:public-record|git\/.+)|\/sync\/status|\/[A-Za-z0-9_-]{8,43})$/
+
+const sourceRepo = process.env.WIREDOVE_PREVIEW_SOURCE_REPO
+const sourceGateway = createWorkspaceGitGateway(process.env.WIREDOVE_SOURCE_GIT_UPSTREAM)
+if (sourceGateway && !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo || '')) throw Error('Set a valid WIREDOVE_PREVIEW_SOURCE_REPO for the source gateway')
+
+const server = createNodeServer(async request => {
+  const { pathname, search } = new URL(request.url)
+  const read = request.method === 'GET' || request.method === 'HEAD'
+  if (sourceGateway) {
+    const transport = '/git/' + sourceRepo + '.git/'
+    const advertise = request.method === 'GET' && pathname === transport + 'info/refs' && search === '?service=git-upload-pack'
+    const fetchPack = request.method === 'POST' && pathname === transport + 'git-upload-pack' && !search
+    const browse = read && (pathname.startsWith('/api/git/' + sourceRepo + '/') || pathname.startsWith('/git/' + sourceRepo + '/'))
+    if (advertise || fetchPack || browse) return await sourceGateway(request) || new Response(null, { status: 404 })
+  }
+  if (shareAssetPaths.has(pathname)) return shareAssets(request)
+  if ((request.method === 'POST' && notificationWrites.has(pathname)) || apiPaths.has(pathname) || (read && readPaths.test(pathname))
+      || (read && (previewFiles.has(pathname) || pathname.startsWith('/assets/')))) {
+    return backend(request)
+  }
+  return new Response(null, { status: 404 })
+})
+
+server.listen(Number(PORT), HOST, () => {
+  console.log(`ANProto App listening on ${HOST}:${PORT}`)
+})
+for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {
+  server.close(error => { process.exitCode = error ? 1 : 0 })
+  setTimeout(() => server.closeAllConnections(), 5000).unref()
+})

@@ -28,7 +28,7 @@ Use a separate, clearly labeled agent identity, not Ev's signing key.
 | Relay HTTP lookups and publication | `client/relay.js` |
 | Optional notification after confirmed delivery | `post_notifications.js` |
 
-Run from the repository root with Node 22+; `npm ci` installs the application's
+Run from `legacy-wiredove/` with Node 22+; `npm ci` installs the application's
 pinned dependencies. These publishing helpers themselves use local modules and
 Web APIs. `npm start` is optional: the workflow talks directly to the public relay,
 not through the local server's `/api/application` archive. A successful local
@@ -70,7 +70,7 @@ export WIREDOVE_IDENTITY_PATH=/absolute/private/path/agent-identity.json
 export WIREDOVE_AGENT_NAME=Codex
 ```
 
-Run this block with `node --input-type=module -` from the repository root (supply
+Run this block with `node --input-type=module -` from `legacy-wiredove/` (supply
 it through stdin/a quoted heredoc, or your tool's structured process input):
 
 ```js

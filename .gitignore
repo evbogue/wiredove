@@ -4,3 +4,9 @@
 /node_modules/
 /test-results/
 /playwright-report/
+
+/legacy-wiredove/config.json
+/legacy-wiredove/data/
+/legacy-wiredove/node_modules/
+/legacy-wiredove/test-results/
+/legacy-wiredove/playwright-report/

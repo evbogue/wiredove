@@ -2,7 +2,7 @@
 
 **Status** · Complete · 24 November 2026
 
-Revise item 5 of the shadcn preview walkthrough so readers can see which
+Revise item 5 of the ANProto App walkthrough so readers can see which
 message a reply answers in the feed and on a message route. Item 4,
 composer and publishing, has been accepted. Item 5 was closed after Ev delegated acceptance and all six browser checks
 passed on rerun.
@@ -46,16 +46,16 @@ checks below at 320px.
 
 ## Implementation
 
-Reuse the preview’s verified message index and bare-hash links in
-[Feed.jsx](../../shadcn-preview/src/Feed.jsx),
-[PostCard.jsx](../../shadcn-preview/src/PostCard.jsx), and
-[messages.js](../../shadcn-preview/src/messages.js). Use the existing shadcn
+Reuse the app’s verified message index and bare-hash links in
+[Feed.jsx](../../anproto-app/src/Feed.jsx),
+[PostCard.jsx](../../anproto-app/src/PostCard.jsx), and
+[messages.js](../../anproto-app/src/messages.js). Use the existing shadcn
 Card and Button components for the message and its navigation. Keep the
 signed reply metadata, composer behavior, and publication flow as they are.
 
 ## Review one item at a time
 
-Use the [local publishing preview setup](../../shadcn-preview/README.md) with
+Use the [local ANProto App setup](../../anproto-app/README.md) with
 a disposable archive. The publishing review was served at port 5174 during
 this session. Seed a top-level post, two direct replies, and one nested reply
 if the local fixture is unavailable.

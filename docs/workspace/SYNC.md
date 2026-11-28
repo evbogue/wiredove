@@ -23,7 +23,7 @@ enable and disable each relay, and shows connection and poll status. It also
 controls the Trystero room and lets users pause individual peers. These
 transport controls belong to the website session.
 
-## shadcn preview peer replication
+## ANProto App peer replication
 
 The preview shares the Wiredove queue across Social and Workspace. Opening
 an uncached post requests its signature and the content hash named by that
@@ -69,4 +69,4 @@ Switch repeatedly between views and verify that subscriptions and timers
 stay bounded. Verify that social publishing, replies, and pending retries
 still work with one browser session.
 
-Git shell (ANBot `ui-shell.js`) · Hosted bootstrap (ANBot `wiredove-client/app.js`) · Hosted session (ANBot `wiredove-client/client/runtime/default-session.js`) · [Wiredove session](../../client/runtime/default-session.js) · Node pull loop (ANBot `sync-loop.mjs`)
+Git shell (ANBot `ui-shell.js`) · Hosted bootstrap (ANBot `wiredove-client/app.js`) · Hosted session (ANBot `wiredove-client/client/runtime/default-session.js`) · [Wiredove session](../../legacy-wiredove/client/runtime/default-session.js) · Node pull loop (ANBot `sync-loop.mjs`)
