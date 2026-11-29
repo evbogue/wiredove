@@ -7,6 +7,7 @@ import { buildRecoveryFixtures } from './build-recovery-fixtures.mjs'
 import { ingestRecoveryFixtures } from './ingest-recovery-fixtures.mjs'
 import { assertRecoveryIntegrity } from './assert-recovery-integrity.mjs'
 import { createWiredoveHandler } from '../../server/handler.js'
+import { launchAPDS } from './apds.mjs'
 import { createNodeServer } from '../../server/node-http.js'
 
 const repository = path.resolve(import.meta.dirname, '../..')
@@ -18,8 +19,10 @@ export async function createRecoveryExercise() {
   const start = async name => {
     const data = path.join(directory, name, 'data')
     const images = path.join(data, 'recovery-apds-images')
+    const apdsData = path.join(directory, name, 'apds')
+    const apds = await launchAPDS(apdsData)
     const handler = await createWiredoveHandler({ root: repository, env: {
-      DATA_DIR: data, VAPID_CONFIG_PATH: path.join(directory, name, 'config.json'),
+      DATA_DIR: data, APDS_ORIGIN: apds.origin, VAPID_CONFIG_PATH: path.join(directory, name, 'config.json'),
     }, notificationsOptions: { sendNotification: async () => { throw Error('Recovery must not send notifications') } } })
     const server = createNodeServer(async request => {
       const url = new URL(request.url)
@@ -44,8 +47,9 @@ export async function createRecoveryExercise() {
     })
     await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve) })
     const origin = `http://127.0.0.1:${server.address().port}`
-    const node = { origin, data, images, async stop() {
+    const node = { origin, data, images, apdsData, apdsOrigin: apds.origin, async stop() {
       if (!nodes.delete(node)) return
+      await apds.stop()
       await new Promise((resolve, reject) => { server.close(error => error ? reject(error) : resolve()); server.closeAllConnections() })
     } }
     nodes.add(node)
@@ -63,9 +67,10 @@ export async function createRecoveryExercise() {
     await a.stop()
     const bData = path.join(directory, 'b/data')
     await fs.mkdir(bData, { recursive: true })
-    for (const name of ['application', 'andfs', 'media', 'blobs', 'recovery-apds-images']) {
+    for (const name of ['blobs', 'recovery-apds-images']) {
       await fs.cp(path.join(a.data, name), path.join(bData, name), { recursive: true })
     }
+    await fs.cp(a.apdsData, path.join(directory, 'b/apds'), { recursive: true })
     const b = await start('b')
     const imageFile = path.join(b.images, encodeURIComponent(inventory.media.apds_image.hash) + '.dataurl')
     return { directory, b, aOrigin, inventory, imageFile, close, async assertIntegrity({ imageURL = b.origin + '/api/image' } = {}) {

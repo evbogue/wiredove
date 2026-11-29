@@ -12,8 +12,8 @@ test('second-node recovery requires restored APDS bytes and a working image adap
     await assert.rejects(exercise.assertIntegrity({ imageURL: exercise.b.origin + '/api/application' }),
       /B image adapter/)
     const bytes = await fs.readFile(exercise.imageFile)
-    const archive = await fs.readFile(path.join(exercise.b.data, 'application/records.json'))
-    assert.equal(archive.includes(bytes), false, 'Signed records contain a reference, not the raw image')
+    const archive = await (await fetch(exercise.b.apdsOrigin + '/records')).text()
+    assert.equal(archive.includes(bytes.toString()), false, 'Signed records contain a reference, not the raw image')
     await fs.unlink(exercise.imageFile)
     await assert.rejects(exercise.assertIntegrity(), /ENOENT/)
     await fs.writeFile(exercise.imageFile, 'data:image/png;base64,AAAA')
@@ -21,8 +21,8 @@ test('second-node recovery requires restored APDS bytes and a working image adap
     await fs.writeFile(exercise.imageFile, bytes)
     await exercise.assertIntegrity()
     const imageHash = exercise.inventory.media.andfs.inline_image
-    const manifest = JSON.parse(await fs.readFile(path.join(exercise.b.data, 'andfs/blocks', imageHash)))
-    const chunk = path.join(exercise.b.data, 'andfs/blocks', manifest.chunks[0])
+    const manifest = JSON.parse(await fs.readFile(path.join(exercise.b.apdsData, 'andfs-blocks', imageHash)))
+    const chunk = path.join(exercise.b.apdsData, 'andfs-blocks', manifest.chunks[0])
     const originalChunk = await fs.readFile(chunk)
     await fs.unlink(chunk)
     await assert.rejects(exercise.assertIntegrity(), /No verified source for blob/)
@@ -33,6 +33,6 @@ test('second-node recovery requires restored APDS bytes and a working image adap
     // Fixture generation must not erase an existing export.
     await assert.rejects(buildRecoveryFixtures(path.dirname(chunk)), /must be empty/)
     assert.deepEqual(await fs.readFile(chunk), originalChunk)
-    assert.deepEqual(await fs.readFile(path.join(exercise.b.data, 'application/records.json')), archive)
+    assert.deepEqual(await (await fetch(exercise.b.apdsOrigin + '/records')).text(), archive)
   } finally { await exercise.close() }
 })

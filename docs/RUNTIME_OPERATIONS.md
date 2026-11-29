@@ -145,13 +145,12 @@ Do not restore old data over later publications.
 
 Set `WIREDOVE_PUBLIC_SHARE_ORIGIN` to the public HTTPS origin that owns
 the links. Loopback HTTP works for local review. Share pages read the local
-verified application archive by default. If the release serves posts from
-an ANBot archive, set `WIREDOVE_PUBLIC_SHARE_FEED_ORIGIN` to the trusted
-origin that serves its `/gossip/poll` endpoint. Choose a source that contains
-only records intended for public sharing.
+APDS inventory. Configure the local APDS to receive the public records that
+the site should serve. This includes ANBot posts when the site and ANBot
+share a local APDS instance.
 
 Carry `DATA_DIR/public-share/aliases.json` forward with the data directory.
-The server uses a single writer for its archive and alias file. Back up the
+The server uses a single writer for its alias file. Back up the
 alias file during releases so old links retain their destinations. The full
 43-character URL-safe ID is canonical. Share reserves an eight-character
 alias and extends the new prefix by one character at a time on collision.
@@ -192,7 +191,7 @@ the app, and start its standalone server:
 npm --prefix legacy-wiredove ci --omit=dev
 npm --prefix anproto-app ci
 npm --prefix anproto-app run build
-DATA_DIR=/absolute/path/to/app-data HOST=127.0.0.1 PORT=8793 node serve-app-node.js
+APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR=/absolute/path/to/app-data HOST=127.0.0.1 PORT=8793 node serve-app-node.js
 ```
 
 Use a dedicated writable `DATA_DIR`. The application archive, media, and
@@ -203,14 +202,13 @@ file when upgrading a deployment. On wiredove.net, set
 `APDS_BROWSER_DATABASE=wiredovedbversion1` to retain same-origin browser
 identities and APDS storage from the legacy site. Set
 `WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to the
-site's HTTPS origin. Set `APDS_ORIGIN` to the site's APDS relay origin
-(for example `https://apds.anproto.com`) to make APDS the authoritative
-store for signed records: the application backend and the public share
-lookups read and write through APDS instead of the local disk archive
-(`legacy-wiredove/server/apds-record-store.js`). Without `APDS_ORIGIN` the
-local archive stays the record source (pre-cutover mode); the production
-cutover flips the variable after the staged migration in
-`docs/APDS_STORAGE_WORK_ORDER.md`. The browser can also replicate from configured peers.
+site's HTTPS origin. Set `APDS_ORIGIN` to the loopback origin of Node APDS.
+Both application servers require this setting. Node APDS serves the durable
+public record inventory and exact record lookup. Application and share reads
+use that inventory, and new AndFS uploads store blocks and media metadata in
+APDS. Existing AndFS media remains readable from the previous app directory
+on an APDS miss. Retain the old state directories for historical recovery.
+The browser can also replicate from configured peers.
 An optional `WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
 
 ### ANProto App production deployment

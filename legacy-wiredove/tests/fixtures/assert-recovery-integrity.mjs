@@ -9,14 +9,14 @@ import { createAndFS } from '../../vendor/andfs/andfs.js'
 import { diskStore } from '../../vendor/andfs/stores.js'
 import { readAndFSMedia } from '../../client/andfs.js'
 
-export async function assertRecoveryIntegrity({ aOrigin, origin, data, images, fixtures, inventory, imageURL = origin + '/api/image' }) {
+export async function assertRecoveryIntegrity({ aOrigin, origin, data, apdsOrigin, images, fixtures, inventory, imageURL = origin + '/api/image' }) {
   await assert.rejects(fetch(aOrigin + '/api/application'), 'Node A must be offline')
   const before = JSON.parse(await fs.readFile(path.join(fixtures, 'records.json'), 'utf8'))
   const response = await fetch(origin + '/api/application')
   assert.equal(response.status, 200)
   const { records } = await response.json()
   assert.deepEqual(records, before, 'Recovered records preserve exact signed bytes')
-  assert.deepEqual(JSON.parse(await fs.readFile(path.join(data, 'application/records.json'), 'utf8')), before)
+  assert.deepEqual((await (await fetch(apdsOrigin + '/records')).json()).records, before)
   for (const record of records) {
     assert.equal(await an.hash(record.signature), record.id)
     assert.equal((await an.open(record.signature)).substring(13), await an.hash(record.content))
@@ -29,10 +29,8 @@ export async function assertRecoveryIntegrity({ aOrigin, origin, data, images, f
   assert.equal(parsed.image, '/#' + inventory.media.andfs.profile_crop)
 
   const originalFiles = createAndFS({ store: await diskStore(path.join(fixtures, 'andfs')) })
-  const restoredFiles = createAndFS({ store: await diskStore(path.join(data, 'andfs')) })
   for (const hash of Object.values(inventory.media.andfs)) {
     const expected = await originalFiles.get(hash)
-    assert.deepEqual(await restoredFiles.get(hash), expected, 'Restored disk blocks verify to the original bytes')
     assert.deepEqual(await readAndFSMedia({ andfs: hash }, { baseURL: origin }), expected)
     const gateway = await fetch(origin + '/media/' + hash)
     assert.equal(gateway.status, 200)

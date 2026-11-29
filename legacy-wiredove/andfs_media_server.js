@@ -6,6 +6,8 @@ import { diskStore, memoryStore } from './vendor/andfs/stores.js'
 
 import { DEFAULT_MEDIA_MIME as PUBLIC_MIME } from './client/andfs.js'
 
+class APDSMediaError extends Error {}
+
 const SIGNATURE_HASH = /^[A-Za-z0-9+/]{43}=$/
 // APDS-era blob hashes: 44-character standard base64 (SHA-256 with padding).
 const BLOB_HASH = /^[A-Za-z0-9+/=]{44}$/
@@ -76,6 +78,7 @@ function byteRange(header, size) {
 
 export async function createAndFsMediaService({
   dataDir = './data',
+  apdsOrigin,
   maxMediaBytes = 32 * 1024 * 1024,
   quotaBytes = 1024 * 1024 * 1024,
   maxUploadsPerHour = 20,
@@ -90,7 +93,36 @@ export async function createAndFsMediaService({
   await fs.mkdir(mediaDir, { recursive: true })
   await fs.mkdir(legacyDir, { recursive: true })
   const store = await diskStore(andfsDir)
-  const files = createAndFS({ store })
+  const historicalFiles = createAndFS({ store })
+  const requestAPDS = async (path, options) => {
+    let response
+    try {
+      response = await fetchImpl(new URL(path, apdsOrigin), {
+        redirect: 'error', signal: AbortSignal.timeout(15000), ...options
+      })
+    } catch (cause) {
+      throw new APDSMediaError('APDS media unavailable', { cause })
+    }
+    if (!response.ok && response.status !== 404) {
+      throw new APDSMediaError('APDS media unavailable: HTTP ' + response.status)
+    }
+    return response
+  }
+  const apdsStore = {
+    async get(id) {
+      const response = await requestAPDS('/andfs/blocks/' + id)
+      return response.ok ? new Uint8Array(await response.arrayBuffer()) : undefined
+    },
+    async put(id, bytes) {
+      const response = await requestAPDS('/andfs/blocks/' + id, { method: 'PUT', body: bytes })
+      if (!response.ok) throw new APDSMediaError('APDS block storage unavailable')
+    }
+  }
+  const files = apdsOrigin ? createAndFS({ store: apdsStore }) : historicalFiles
+  const blockFiles = apdsOrigin ? createAndFS({ store: {
+    ...apdsStore,
+    get: async id => await apdsStore.get(id) ?? await store.get(id)
+  } }) : historicalFiles
   const media = new Map()
   const authorUploads = new Map()
 
@@ -110,7 +142,22 @@ export async function createAndFsMediaService({
     }
   }
 
+  const readMetadata = async id => {
+    if (apdsOrigin) {
+      const response = await requestAPDS('/andfs/media/' + id)
+      if (response.ok) return { meta: await response.json(), source: files }
+    }
+    return { meta: media.get(id), source: historicalFiles }
+  }
+
   const writeMetadata = async (row) => {
+    if (apdsOrigin) {
+      const response = await requestAPDS('/andfs/media/' + row.andfs, {
+        method: 'PUT', body: JSON.stringify(row)
+      })
+      if (!response.ok) throw new APDSMediaError('APDS media metadata storage unavailable')
+      return response.json()
+    }
     const path = `${mediaDir}/${row.andfs}.json`
     const temp = `${path}.${crypto.randomUUID()}.tmp`
     try {
@@ -119,6 +166,8 @@ export async function createAndFsMediaService({
     } finally {
       await fs.unlink(temp).catch(() => {})
     }
+    media.set(row.andfs, row)
+    return row
   }
 
   const authorize = async (request) => {
@@ -158,14 +207,15 @@ export async function createAndFsMediaService({
   const upload = async (request) => {
     try {
       const { author, meta } = await authorize(request)
-      const previous = media.get(meta.andfs)
+      const current = apdsOrigin ? await (await requestAPDS('/andfs/media')).json() : [...media.values()]
+      const previous = current.find(row => row.andfs === meta.andfs)
       if (previous) {
         if (previous.media_size !== meta.media_size || previous.mime !== meta.mime) throw new Error('Manifest metadata does not match the existing upload')
       }
       const now = Date.now()
       const recent = (authorUploads.get(author) || []).filter((time) => now - time < 3600000)
       if (!previous && recent.length >= maxUploadsPerHour) throw new Error('Media upload rate limit reached')
-      const used = [...media.values()].reduce((sum, item) => sum + item.media_size, 0)
+      const used = current.reduce((sum, item) => sum + item.media_size, 0)
       if (!previous && used + meta.media_size > quotaBytes) throw new Error('Media storage quota reached')
       const declaredLengthHeader = request.headers.get('content-length')
       const declaredLength = declaredLengthHeader === null ? null : Number(declaredLengthHeader)
@@ -177,15 +227,14 @@ export async function createAndFsMediaService({
       const staging = createAndFS({ store: memoryStore() })
       const staged = await staging.add(bytes)
       if (staged.manifestHash !== meta.andfs) throw new Error('Media bytes do not match the signed AndFS manifest')
-      // Rewriting verified blocks also repairs a missing/corrupt block on retry.
+      // Store every verified block before committing the URL metadata.
       const saved = previous || { andfs: meta.andfs, mime: meta.mime, media_size: meta.media_size, author }
       await files.add(bytes)
-      await writeMetadata(saved)
-      media.set(meta.andfs, saved)
+      const committed = await writeMetadata(saved)
       if (!previous) authorUploads.set(author, [...recent, now])
-      return json(saved, previous ? 200 : 201)
+      return json(committed, previous ? 200 : 201)
     } catch (error) {
-      return json({ error: error.message || 'Media upload failed' }, 400)
+      return json({ error: error.message || 'Media upload failed' }, error instanceof APDSMediaError ? 503 : 400)
     }
   }
 
@@ -269,7 +318,7 @@ export async function createAndFsMediaService({
   const blockResponse = async (request, id) => {
     if (!validHash(id)) return json({ error: 'Invalid AndFS hash' }, 400)
     try {
-      const bytes = await files.getBlock(id, { maxBytes: MAX_MANIFEST })
+      const bytes = await blockFiles.getBlock(id, { maxBytes: MAX_MANIFEST })
       const headers = new Headers({ ...publicHeaders, 'content-type': 'application/octet-stream', 'content-length': String(bytes.length) })
       return new Response(request.method === 'HEAD' ? null : bytes, { headers })
     } catch {
@@ -279,10 +328,10 @@ export async function createAndFsMediaService({
 
   const mediaResponse = async (request, id) => {
     if (!validHash(id)) return json({ error: 'Invalid AndFS hash' }, 400)
-    const meta = media.get(id)
-    if (!meta) return new Response(null, { status: 404, headers: unavailableHeaders })
     try {
-      const manifest = await files.manifest(id)
+      const { meta, source } = await readMetadata(id)
+      if (!meta) return new Response(null, { status: 404, headers: unavailableHeaders })
+      const manifest = await source.manifest(id)
       if (manifest.size !== meta.media_size) throw new Error('Stored media size does not match its manifest')
       let range
       try {
@@ -297,7 +346,7 @@ export async function createAndFsMediaService({
         'accept-ranges': 'bytes'
       })
       if (range.status === 206) headers.set('content-range', `bytes ${range.start}-${range.end - 1}/${manifest.size}`)
-      return new Response(request.method === 'HEAD' ? null : files.read(id, range), { status: range.status, headers })
+      return new Response(request.method === 'HEAD' ? null : source.read(id, range), { status: range.status, headers })
     } catch {
       return new Response(null, { status: 502, headers: unavailableHeaders })
     }

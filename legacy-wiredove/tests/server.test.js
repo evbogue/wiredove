@@ -11,6 +11,7 @@ import { once } from 'node:events'
 import { an } from '../vendor/anproto/an.js'
 import { yaml } from '../vendor/apds/yaml.js'
 import { createNotificationsService } from '../notifications_server.js'
+import { launchAPDS } from './fixtures/apds.mjs'
 import { createAndFS } from '../vendor/andfs/andfs.js'
 import { memoryStore } from '../vendor/andfs/stores.js'
 import { createAndFSMediaClient, readAndFSMedia } from '../client/andfs.js'
@@ -24,8 +25,9 @@ const fixture = async () => {
     await fs.mkdir(resolve(root, name, '..'), { recursive: true })
     await fs.writeFile(join(root, name), name.endsWith('.html') ? '<!doctype html><title>Wiredove</title>' : '/* fixture */')
   }
-  const env = { ...process.env, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data, VAPID_CONFIG_PATH: join(data, 'vapid.json') }
-  return { root, data, env, close: () => fs.rm(root, { recursive: true, force: true }) }
+  const apds = await launchAPDS(join(root, 'apds'))
+  const env = { ...process.env, APDS_ORIGIN: apds.origin, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data, VAPID_CONFIG_PATH: join(data, 'vapid.json') }
+  return { root, data, env, async close() { await apds.stop(); await fs.rm(root, { recursive: true, force: true }) } }
 }
 
 async function start(f, runtime = 'node') {

@@ -44,11 +44,12 @@ export async function readFeed(hosted, signal, previous, browsing) {
   const feedCache = browsing ? browseFeedCache : writableFeedCache
   if (previous?.version !== 2) previous = undefined
   const polls = hosted || browsing
+  const source = polls ? 'gossip' : 'apds-records-v1'
   const posts = new Map(previous?.posts.map(post => [post.id, post]))
   const authors = new Set(previous?.authors)
   const profiles = new Map(previous?.profiles)
   const path = browsing ? '/api/preview-feed' : hosted ? '/gossip/poll' : '/api/application'
-  let cursor = previous?.cursor ?? 0
+  let cursor = previous?.source === source || (polls && !previous?.source) ? previous?.cursor ?? 0 : 0
   while (true) {
     const url = new URL(path, endpoint)
     url.searchParams.set(polls ? 'since' : 'after', cursor)
@@ -79,8 +80,8 @@ export async function readFeed(hosted, signal, previous, browsing) {
       posts.set(post.id, post)
     }
     if (!more) {
-      if (previous?.cursor === next) return previous
-      const snapshot = { posts: [...posts.values()].sort(newestFirst), authors, profiles, cursor: next, version: 2 }
+      if (previous?.source === source && previous.cursor === next) return previous
+      const snapshot = { posts: [...posts.values()].sort(newestFirst), authors, profiles, cursor: next, source, version: 2 }
       await feedCache.set(checkpointKey, snapshot).catch(() => {})
       return snapshot
     }
