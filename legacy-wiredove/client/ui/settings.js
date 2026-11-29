@@ -1,3 +1,5 @@
+import { downloadBrowserData } from './export-browser-data.js'
+
 // Inert full settings widget; the application supplies verified services and policy.
 export const createSettingsWidget = (application, {
   serializeWebsiteWrite, h, apds, downloadIdentityBackup, validateIdentityBackup,
@@ -389,6 +391,13 @@ const settings = async () => {
     h('h2', ['Your profile']),
     h('p', ['Update your photo, name, bio, and links from your profile.']),
     h('a', { href: '#' + await apds.pubkey() }, ['Open your profile']),
+    h('hr'),
+    h('h3', ['Browser data backup']),
+    h('p', ['Download records and stored media from this browser. Your private identity key is not included.']),
+    h('button', { type: 'button', onclick: async () => {
+      try { const count = await downloadBrowserData(); application.feeds.status(`Downloaded ${count} stored items.`) }
+      catch (error) { application.feeds.status(`Backup failed: ${error.message}`) }
+    } }, ['Download browser data']),
     h('hr'),
     h('h3', ['Identity backup']),
     h('p', ['Keep this backup private. Anyone with it can use your identity.']),
