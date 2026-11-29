@@ -10,7 +10,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { HelpPopover } from './HelpPopover'
 import { requestPreviewReset } from './reset-preview'
 
-export function Settings({ theme, setTheme }) {
+export function Settings({ theme, setTheme, open, onOpenChange, hideTrigger }) {
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState(null)
 
@@ -28,17 +28,19 @@ export function Settings({ theme, setTheme }) {
   }
 
   return (
-    <Dialog onOpenChange={cancelDelete}>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <DialogTrigger asChild>
-            <Button variant="ghost" size="icon" className="size-8 shrink-0 sm:size-10" aria-label="Settings">
-              <SettingsIcon aria-hidden="true" />
-            </Button>
-          </DialogTrigger>
-        </TooltipTrigger>
-        <TooltipContent>Settings</TooltipContent>
-      </Tooltip>
+    <Dialog open={open} onOpenChange={value => { cancelDelete(); onOpenChange?.(value) }}>
+      {!hideTrigger && (
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <DialogTrigger asChild>
+              <Button variant="ghost" size="icon" className="size-8 shrink-0 sm:size-10" aria-label="Settings">
+                <SettingsIcon aria-hidden="true" />
+              </Button>
+            </DialogTrigger>
+          </TooltipTrigger>
+          <TooltipContent>Settings</TooltipContent>
+        </Tooltip>
+      )}
       <DialogContent aria-describedby={undefined} className="gap-5 p-5 sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="text-lg">Settings</DialogTitle>

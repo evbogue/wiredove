@@ -2,8 +2,9 @@ import { gitHref } from './git-route.js'
 import { birdPaths } from '../../legacy-wiredove/client/ui/wiredove-bird.js'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, FolderGit2, createLucideIcon, MessagesSquare, PanelsTopLeft, Radio, Search, SquarePen, X } from 'lucide-react'
+import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelsTopLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar } from '@/components/ui/sidebar'
 import { toast } from 'sonner'
@@ -89,6 +90,7 @@ export default function App() {
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
   const [choosingKey, setChoosingKey] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileSetup, setProfileSetup] = useState(null)
   useEffect(() => {
     let active = true
@@ -130,45 +132,89 @@ export default function App() {
               </Button>
             )}
             {workspace && <SidebarTrigger className="size-10 md:hidden" aria-label="Open Workspace navigation" />}
-            <label className="relative flex min-w-8 items-center max-sm:focus-within:absolute max-sm:focus-within:inset-x-2 max-sm:focus-within:z-10 max-sm:focus-within:bg-sidebar">
-              <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
-              <Input ref={searchInput} type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search"
-                className="w-8 pl-7 max-sm:placeholder:text-transparent max-sm:focus:w-full sm:w-40"
-                onChange={event => {
-                  const value = event.target.value
-                  location.hash = value ? '?' + encodeURI(value) : ''
-                }}
-                onKeyDown={event => {
-                  if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
-                }} />
-            </label>
           </div>
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button variant={workspace ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0 sm:size-10"
-                  aria-label="Workspace view" aria-pressed={workspace} onClick={() => setMode(workspace ? 'social' : 'workspace')}>
-                  <PanelsTopLeft aria-hidden="true" />
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>{workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}</TooltipContent>
-            </Tooltip>
-            <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
-              <a href="#peers" aria-label="Peers" aria-current={peers ? 'page' : undefined} title="Peers"><Radio aria-hidden="true" /></a>
-            </Button>
-            {sourceHref && (
+            <div className="hidden min-w-0 items-center gap-1 sm:flex sm:gap-2">
+              <label className="relative flex min-w-8 items-center">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
+                <Input ref={searchInput} type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search"
+                  className="w-40 pl-7"
+                  onChange={event => {
+                    const value = event.target.value
+                    location.hash = value ? '?' + encodeURI(value) : ''
+                  }}
+                  onKeyDown={event => {
+                    if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+                  }} />
+              </label>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Button asChild variant="ghost" size="icon" className="size-8 shrink-0 sm:size-10">
-                    <a href={sourceHref} aria-label="Wiredove source code" aria-current={hash === sourceHref.slice(1) ? 'page' : undefined}>
-                      <FolderGit2 aria-hidden="true" />
-                    </a>
+                  <Button variant={workspace ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0 sm:size-10"
+                    aria-label="Workspace view" aria-pressed={workspace} onClick={() => setMode(workspace ? 'social' : 'workspace')}>
+                    <PanelsTopLeft aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Source code</TooltipContent>
+                <TooltipContent>{workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}</TooltipContent>
               </Tooltip>
-            )}
-            <Settings theme={theme} setTheme={setTheme} />
+              <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
+                <a href="#peers" aria-label="Peers" aria-current={peers ? 'page' : undefined} title="Peers"><Radio aria-hidden="true" /></a>
+              </Button>
+              {sourceHref && (
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button asChild variant="ghost" size="icon" className="size-8 shrink-0 sm:size-10">
+                      <a href={sourceHref} aria-label="Wiredove source code" aria-current={hash === sourceHref.slice(1) ? 'page' : undefined}>
+                        <FolderGit2 aria-hidden="true" />
+                      </a>
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>Source code</TooltipContent>
+                </Tooltip>
+              )}
+              <Settings theme={theme} setTheme={setTheme} />
+            </div>
+            <div className="sm:hidden">
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Menu">
+                    <Menu aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" className="w-64">
+                  <div className="p-1">
+                    <label className="relative flex items-center">
+                      <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
+                      <Input type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search" defaultValue={searchQuery(hash) ?? ''}
+                        className="w-full pl-7"
+                        onChange={event => {
+                          const value = event.target.value
+                          location.hash = value ? '?' + encodeURI(value) : ''
+                        }}
+                        onKeyDown={event => {
+                          event.stopPropagation()
+                          if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
+                        }} />
+                    </label>
+                  </div>
+                  <DropdownMenuSeparator />
+                  <DropdownMenuItem onSelect={() => setMode(workspace ? 'social' : 'workspace')}>
+                    <PanelsTopLeft aria-hidden="true" /> {workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}
+                  </DropdownMenuItem>
+                  <DropdownMenuItem asChild>
+                    <a href="#peers"><Radio aria-hidden="true" /> Peers</a>
+                  </DropdownMenuItem>
+                  {sourceHref && (
+                    <DropdownMenuItem asChild>
+                      <a href={sourceHref}><FolderGit2 aria-hidden="true" /> Source code</a>
+                    </DropdownMenuItem>
+                  )}
+                  <DropdownMenuItem onSelect={event => { event.preventDefault(); setSettingsOpen(true) }}>
+                    <SettingsIcon aria-hidden="true" /> Settings
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+            <Settings theme={theme} setTheme={setTheme} open={settingsOpen} onOpenChange={setSettingsOpen} hideTrigger />
             {!identity && (identity !== undefined || identityError) &&
               <ChoosePublicKey open={choosingKey} setOpen={setChoosingKey} unavailable={identityError && identity === undefined}
                 onReady={setIdentity} onChoose={finishKeySetup} onRestore={openIdentityProfile} />}
