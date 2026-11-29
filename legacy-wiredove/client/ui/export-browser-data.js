@@ -29,14 +29,45 @@ async function readStore(name, storeName, accept = () => true) {
 
 async function encode(value) {
   if (typeof value === 'string') return { encoding: 'text', data: value }
-  let bytes
-  if (value instanceof Blob) bytes = new Uint8Array(await value.arrayBuffer())
-  else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value)
-  else if (ArrayBuffer.isView(value)) bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength)
-  else throw Error('Unsupported stored data type')
-  let binary = ''
-  for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
-  return { encoding: 'base64', data: btoa(binary) }
+  const seen = new Map()
+  const convert = async input => {
+    if (input === null || typeof input === 'string' || typeof input === 'boolean') return input
+    if (typeof input === 'number') return Number.isFinite(input) ? input : { type: 'number', value: String(input) }
+    if (typeof input === 'undefined') return { type: 'undefined' }
+    if (typeof input === 'bigint') return { type: 'bigint', value: String(input) }
+    if (seen.has(input)) return { type: 'reference', id: seen.get(input) }
+    const id = seen.size
+    seen.set(input, id)
+    if (input instanceof Blob || input instanceof ArrayBuffer || ArrayBuffer.isView(input)) {
+      const bytes = input instanceof Blob ? new Uint8Array(await input.arrayBuffer())
+        : input instanceof ArrayBuffer ? new Uint8Array(input)
+        : new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+      let binary = ''
+      for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192))
+      return { type: 'bytes', id, data: btoa(binary), mime: input instanceof Blob ? input.type : undefined }
+    }
+    if (input instanceof Date) return { type: 'date', id, value: input.toISOString() }
+    if (Array.isArray(input)) return { type: 'array', id, value: await Promise.all(input.map(convert)) }
+    if (input instanceof Map) {
+      const entries = []
+      for (const [key, item] of input) entries.push([await convert(key), await convert(item)])
+      return { type: 'map', id, value: entries }
+    }
+    if (input instanceof Set) {
+      const entries = []
+      for (const item of input) entries.push(await convert(item))
+      return { type: 'set', id, value: entries }
+    }
+    if (typeof input === 'object') {
+      const entries = []
+      for (const [key, item] of Object.entries(input)) entries.push([key, await convert(item)])
+      return { type: 'object', id, value: entries }
+    }
+    throw Error(`Cannot export stored value of type ${typeof input}`)
+  }
+  const result = await convert(value)
+  if (result?.type === 'bytes') return { encoding: 'base64', data: result.data, mime: result.mime }
+  return { encoding: 'structured', data: result }
 }
 
 export async function exportBrowserData() {
