@@ -4,8 +4,8 @@ import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelsTopLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
 import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
 import { useSidebar } from '@/hooks/use-sidebar'
 import { toast } from 'sonner'
@@ -91,6 +91,7 @@ export default function App() {
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
   const [choosingKey, setChoosingKey] = useState(false)
+  const [drawerOpen, setDrawerOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileSetup, setProfileSetup] = useState(null)
   useEffect(() => {
@@ -175,45 +176,47 @@ export default function App() {
               <Settings theme={theme} setTheme={setTheme} />
             </div>
             <div className="sm:hidden">
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
+              <Sheet open={drawerOpen} onOpenChange={setDrawerOpen}>
+                <SheetTrigger asChild>
                   <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-label="Menu">
                     <Menu aria-hidden="true" />
                   </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end" className="w-64">
-                  <div className="p-1">
-                    <label className="relative flex items-center">
-                      <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
-                      <Input type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search" defaultValue={searchQuery(hash) ?? ''}
-                        className="w-full pl-7"
-                        onChange={event => {
-                          const value = event.target.value
-                          location.hash = value ? '?' + encodeURI(value) : ''
-                        }}
-                        onKeyDown={event => {
-                          event.stopPropagation()
-                          if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
-                        }} />
-                    </label>
+                </SheetTrigger>
+                <SheetContent side="right" className="gap-3 p-4">
+                  <SheetHeader className="p-0">
+                    <SheetTitle>Menu</SheetTitle>
+                  </SheetHeader>
+                  <label className="relative flex items-center">
+                    <Search aria-hidden="true" className="pointer-events-none absolute left-2 size-4" />
+                    <Input type="search" aria-label="Search Wiredove" autoComplete="off" placeholder="Search" defaultValue={searchQuery(hash) ?? ''}
+                      className="w-full pl-7"
+                      onChange={event => {
+                        const value = event.target.value
+                        location.hash = value ? '?' + encodeURI(value) : ''
+                      }}
+                      onKeyDown={event => {
+                        if (event.key === 'Enter' || event.key === 'Escape') { event.currentTarget.blur(); setDrawerOpen(false) }
+                      }} />
+                  </label>
+                  <div className="flex flex-col gap-1">
+                    <Button variant={workspace ? 'secondary' : 'ghost'} className="justify-start"
+                      onClick={() => { setMode(workspace ? 'social' : 'workspace'); setDrawerOpen(false) }}>
+                      <PanelsTopLeft aria-hidden="true" /> {workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}
+                    </Button>
+                    <Button asChild variant="ghost" className="justify-start" onClick={() => setDrawerOpen(false)}>
+                      <a href="#peers"><Radio aria-hidden="true" /> Peers</a>
+                    </Button>
+                    {sourceHref && (
+                      <Button asChild variant="ghost" className="justify-start" onClick={() => setDrawerOpen(false)}>
+                        <a href={sourceHref}><FolderGit2 aria-hidden="true" /> Source code</a>
+                      </Button>
+                    )}
+                    <Button variant="ghost" className="justify-start" onClick={() => { setDrawerOpen(false); setSettingsOpen(true) }}>
+                      <SettingsIcon aria-hidden="true" /> Settings
+                    </Button>
                   </div>
-                  <DropdownMenuSeparator />
-                  <DropdownMenuItem onSelect={() => setMode(workspace ? 'social' : 'workspace')}>
-                    <PanelsTopLeft aria-hidden="true" /> {workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem asChild>
-                    <a href="#peers"><Radio aria-hidden="true" /> Peers</a>
-                  </DropdownMenuItem>
-                  {sourceHref && (
-                    <DropdownMenuItem asChild>
-                      <a href={sourceHref}><FolderGit2 aria-hidden="true" /> Source code</a>
-                    </DropdownMenuItem>
-                  )}
-                  <DropdownMenuItem onSelect={event => { event.preventDefault(); setSettingsOpen(true) }}>
-                    <SettingsIcon aria-hidden="true" /> Settings
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+                </SheetContent>
+              </Sheet>
             </div>
             <Settings theme={theme} setTheme={setTheme} open={settingsOpen} onOpenChange={setSettingsOpen} hideTrigger />
             {!identity && (identity !== undefined || identityError) &&
