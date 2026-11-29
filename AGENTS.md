@@ -13,9 +13,10 @@
 See the [app guide](anproto-app/README.md), [runtime runbook](docs/RUNTIME_OPERATIONS.md), and [agent publishing guide](docs/AGENT_PUBLISHING.md). The publishing guide describes workflows for separately authorized posts. Keep keys, backups, configuration, and runtime data out of commits.
 
 Use the installed local `publish` Git remote on `master`. It verifies the
-signed update on local ANBot and the same announcement in the writer's poll
-and local app archive. Start both loopback services using the runbook. If the
-hook reports `Publication pending`, run its printed retry command to deliver
+signed Git update on local ANBot and submits a signed announcement directly to
+local APDS. Start the two loopback services using the runbook. The app reads
+the announcement from APDS and can be stopped during a push. If the hook
+reports `Publication pending`, run its printed retry command to deliver
 the same signed post. Peers replicate the signed update and bundle after
 reconnecting. Source synchronization to GitHub and git-ssb can run separately.
 The public ANBot source mirror preserves historical links while replication

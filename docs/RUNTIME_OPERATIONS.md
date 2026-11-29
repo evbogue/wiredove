@@ -267,18 +267,23 @@ Until then the application release pulls the verified GitHub branch.
 
 ## Local Anproto Git publishing
 
-Use two loopback listeners, with the local signed Git writer on port 8793 and
-ANProto App on port 8794. Build the app first. Start the existing Wiredove
-writer from the ANBot checkout:
+Use the local signed Git writer on port 8793 and APDS on port 9000.
+Start the existing Wiredove writer from the ANBot checkout:
 
 ```sh
 node anbot.mjs serve --data "$HOME/.anbot-wiredove-git" --host 127.0.0.1 --port 8793 --enable-push
 ```
 
-Start the app from its checkout with a local archive:
+Start APDS from its checkout:
 
 ```sh
-env -u APDS_ORIGIN DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=8794 \
+APDS_DATA_DIR="$HOME/.local/state/apds-wiredove" APDS_PORT=9000 node serve-node.mjs
+```
+
+To browse the feed and repository, build the app and start it from its checkout:
+
+```sh
+APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=8794 \
   WORKSPACE_GIT_UPSTREAM=http://127.0.0.1:8793 \
   WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:8793 \
   WIREDOVE_PREVIEW_SOURCE_REPO=Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s \
@@ -286,8 +291,10 @@ env -u APDS_ORIGIN DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=
 ```
 
 Run `git push` from the enrolled `master` checkout. The publisher verifies
-the signed Git ref, the writer's poll, and local app archive delivery. Open
-the app on port 8794 to see the announcement and its workspace commit link.
+the signed Git ref, submits the announcement directly to APDS, and verifies
+it in the APDS poll. Open the app on port 8794 to see the announcement and
+its workspace commit link. The app can be stopped during a push. The Git
+update and its bundle still use ANBot's repository store.
 The app exposes read-only Git clone and fetch at
 `/git/Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s.git`.
 

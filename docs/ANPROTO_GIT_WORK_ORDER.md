@@ -8,9 +8,11 @@ ANProto App is the only supported app location for this cutover. Run app-facing 
 
 ## Local publisher cutover
 
-The enrolled Wiredove push now completes after the loopback ANBot and local
-app archive verify the signed update and its announcement. Public replication
-is a subsequent peer operation. See [local Git publishing](RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
+The enrolled Wiredove push verifies the Git update on local ANBot and submits
+its signed feed announcement directly to local APDS. The app reads the
+announcement from APDS. Git updates and AndFS bundles still use ANBot's
+repository store. Moving them to APDS requires a durable, verified binary
+block write and replication path. See [local Git publishing](RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
 for the running configuration.
 
 ## Public repository identity
@@ -34,7 +36,7 @@ Wiredove's local publishing hook pushes to a loopback ANBot repository identifie
 
 | Area | Retirement decision | Gate |
 | --- | --- | --- |
-| Local publisher | The installed Wiredove profile uses the loopback ANBot writer and app archive. It saves one announcement with a workspace commit link for retries. | The local integration test verifies push, retry, and reconstruction on an independent peer. |
+| Local publisher | The installed Wiredove profile uses the loopback ANBot writer and submits announcements directly to local APDS. It saves one announcement with a workspace commit link for retries. | The local integration test verifies push, retry, and reconstruction on an independent peer. |
 | ANBot storage and sync | Replace the private block-store wiring in `storage.mjs`, the block-fetch and reconstruction logic in `sync.mjs`, and the block-serving plumbing in `anbot.mjs` where shared APDS/AndFS provides equivalent reads. Inventory HTTP and Trystero consumers before removing flags or routes. Keep any legacy reads still needed to recover historical bundles. | A fresh replica can recover both new and historical bundles through the shared adapter. |
 | ANBot publication | Consolidate CLI publication and `stageReceive` around one verified ref-advance operation. Remove duplicate bundle, selection, and verification steps where the shared operation covers them. Keep native Git clone/fetch and signed receive on the canonical writer where the normal push workflow uses it. | CLI and receive tests enforce the same signer, ref, durability, and retry rules. |
 | Wiredove server and Git browser | Point the gateway configured by `WIREDOVE_PREVIEW_SOURCE_REPO` and `WIREDOVE_SOURCE_GIT_UPSTREAM` at the verified replica. Remove preview-specific and retired app routing once ANProto App uses the canonical route. Preserve historical repository and commit links used by ANProto App and any clone aliases still needed by supported Git clients. | Exact-commit and historical-file URLs work before and after the routing change. |
