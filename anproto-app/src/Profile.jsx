@@ -10,8 +10,8 @@ export function Profile({ name, identity, onNavigate, publicProfile }) {
     <Button asChild variant="ghost" className="h-9 min-w-0 gap-1 px-1 sm:gap-2 sm:px-2">
       <a href={socialHref(identity)} aria-label="View my profile" title="View my profile" onClick={onNavigate}>
         <AuthorAvatar name={profileName} image={publicProfile?.photo} className="size-5 sm:size-7" />
-        <span className="flex min-w-0 flex-col items-start leading-tight">
-          <span className="hidden max-w-28 truncate sm:block">{profileName}</span>
+        <span className="hidden min-w-0 flex-col items-start leading-tight sm:flex">
+          <span className="max-w-28 truncate">{profileName}</span>
           <code className="text-[10px] text-muted-foreground">{shortPublicKey(identity)}</code>
         </span>
       </a>
