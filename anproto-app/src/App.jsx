@@ -2,11 +2,11 @@ import { gitHref } from './git-route.js'
 import { birdPaths } from '../../legacy-wiredove/client/ui/wiredove-bird.js'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelsTopLeft, PanelLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
+import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
-import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger } from '@/components/ui/sidebar'
+import { Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarHeader, SidebarInset, SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider } from '@/components/ui/sidebar'
 import { useSidebar } from '@/hooks/use-sidebar'
 import { toast } from 'sonner'
 import { Toaster } from '@/components/ui/sonner'
@@ -52,16 +52,19 @@ function WorkspaceSidebar({ repository, profile }) {
   )
 }
 
-function WorkspaceMenuRow({ setMode, setDrawerOpen }) {
-  const { setOpenMobile } = useSidebar()
+function WorkspaceToggle() {
+  const { isMobile, open, openMobile, toggleSidebar } = useSidebar()
+  const expanded = isMobile ? openMobile : open
   return (
-    <Button variant="ghost" className="justify-start" onClick={() => {
-      flushSync(() => setMode('workspace'))
-      setDrawerOpen(false)
-      setOpenMobile(true)
-    }}>
-      <PanelLeft aria-hidden="true" /> Workspaces
-    </Button>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant={expanded ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0 sm:size-10"
+          aria-label="Workspaces" aria-expanded={expanded} onClick={toggleSidebar}>
+          <PanelLeft aria-hidden="true" />
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>{expanded ? 'Close Workspaces' : 'Open Workspaces'}</TooltipContent>
+    </Tooltip>
   )
 }
 
@@ -71,7 +74,6 @@ export default function App() {
   useEffect(() => {
     searchInput.current.value = searchQuery(hash) ?? ''
   }, [hash])
-  const [mode, setMode] = usePreference('view', 'social')
   const [draft, setDraft] = usePreference('draft', '')
   const composer = useRef(null)
   const [composerOpen, setComposerOpen] = useState(false)
@@ -99,7 +101,6 @@ export default function App() {
   const [theme, setTheme] = usePreference('theme', 'light')
   const repository = hash === 'git' || hash.startsWith('git/')
   const peers = hash === 'peers'
-  const workspace = mode === 'workspace'
   const [identity, setIdentity] = useState(undefined)
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
@@ -135,7 +136,7 @@ export default function App() {
 
   return (
     <TooltipProvider>
-      <SidebarProvider className="flex-col">
+      <SidebarProvider defaultOpen={false} className="flex-col">
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-1 border-b bg-sidebar px-2 sm:gap-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
             <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
@@ -146,7 +147,7 @@ export default function App() {
                 <a href="#" aria-label="Back to feed" title="Back to feed"><ArrowLeft aria-hidden="true" /></a>
               </Button>
             )}
-            {workspace && <SidebarTrigger className="size-10 md:hidden" aria-label="Open Workspace navigation" />}
+            <WorkspaceToggle />
           </div>
           <div className="flex min-w-0 items-center gap-1 sm:gap-2">
             <div className="hidden min-w-0 items-center gap-1 sm:flex sm:gap-2">
@@ -162,15 +163,6 @@ export default function App() {
                     if (event.key === 'Enter' || event.key === 'Escape') event.currentTarget.blur()
                   }} />
               </label>
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <Button variant={workspace ? 'secondary' : 'ghost'} size="icon" className="size-8 shrink-0 sm:size-10"
-                    aria-label="Workspace view" aria-pressed={workspace} onClick={() => setMode(workspace ? 'social' : 'workspace')}>
-                    <PanelsTopLeft aria-hidden="true" />
-                  </Button>
-                </TooltipTrigger>
-                <TooltipContent>{workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}</TooltipContent>
-              </Tooltip>
               <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
                 <a href="#peers" aria-label="Peers" aria-current={peers ? 'page' : undefined} title="Peers"><Radio aria-hidden="true" /></a>
               </Button>
@@ -212,11 +204,6 @@ export default function App() {
                       }} />
                   </label>
                   <div className="flex flex-col gap-1">
-                    <WorkspaceMenuRow setMode={setMode} setDrawerOpen={setDrawerOpen} />
-                    <Button variant={workspace ? 'secondary' : 'ghost'} className="justify-start"
-                      onClick={() => { setMode(workspace ? 'social' : 'workspace'); setDrawerOpen(false) }}>
-                      <PanelsTopLeft aria-hidden="true" /> {workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}
-                    </Button>
                     <Button asChild variant="ghost" className="justify-start" onClick={() => setDrawerOpen(false)}>
                       <a href="#peers"><Radio aria-hidden="true" /> Peers</a>
                     </Button>
@@ -236,11 +223,11 @@ export default function App() {
             {!identity && (identity !== undefined || identityError) &&
               <ChoosePublicKey open={choosingKey} setOpen={setChoosingKey} unavailable={identityError && identity === undefined}
                 onReady={setIdentity} onChoose={finishKeySetup} onRestore={openIdentityProfile} />}
-            {!workspace && <Profile {...profile} />}
+            <Profile {...profile} />
           </div>
         </header>
         <div className="flex min-h-[calc(100svh-3rem)] w-full">
-          {workspace && <WorkspaceSidebar repository={repository} profile={profile} />}
+          <WorkspaceSidebar repository={repository} profile={profile} />
           <SidebarInset className="min-w-0">
             <section aria-label="Social feed" hidden={repository || peers} className="mx-auto w-full min-w-0 max-w-2xl p-4 sm:p-6">
               <Feed key={String(readOnly)} readOnly={readOnly} waitingForIdentity={remotePreviewFeed && identity === undefined && !identityError}
@@ -256,7 +243,7 @@ export default function App() {
             )}
             {repository && (
               <section aria-label="Repository" className="mx-auto w-full min-w-0 max-w-7xl space-y-4 p-4 sm:p-6">
-                {!workspace && <Button asChild variant="outline" size="sm"><a href="#"><MessagesSquare /> Feed</a></Button>}
+                <Button asChild variant="outline" size="sm"><a href="#"><MessagesSquare /> Feed</a></Button>
                 <Repository hash={hash} onDiscuss={readOnly ? undefined : discussCommit} />
               </section>
             )}
