@@ -10,9 +10,9 @@ ANProto App is the only supported app location for this cutover. Run app-facing 
 
 The enrolled Wiredove push verifies the Git update on local ANBot and submits
 its signed feed announcement directly to local APDS. The app reads the
-announcement from APDS. Git updates and AndFS bundles still use ANBot's
-repository store. Moving them to APDS requires a durable, verified binary
-block write and replication path. See [local Git publishing](RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
+announcement from APDS. The fresh local Wiredove publication stores its
+signed Git records and AndFS bundles in APDS. ANBot can serve the selected
+ref through read-only Git HTTP. See [local Git publishing](RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
 for the running configuration.
 
 ## Public repository identity

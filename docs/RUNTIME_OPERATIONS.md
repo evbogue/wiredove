@@ -268,10 +268,11 @@ Until then the application release pulls the verified GitHub branch.
 ## Local Anproto Git publishing
 
 Use the local signed Git writer on port 8793 and APDS on port 9000.
-Start the existing Wiredove writer from the ANBot checkout:
+Start APDS before the writer so ANBot can recover the selected Git bundle.
+Start the Wiredove writer from the ANBot checkout:
 
 ```sh
-node anbot.mjs serve --data "$HOME/.anbot-wiredove-git" --host 127.0.0.1 --port 8793 --enable-push
+ANBOT_APDS_ORIGIN=http://127.0.0.1:9000 node anbot.mjs serve --data "$HOME/.anbot-wiredove-apds" --host 127.0.0.1 --port 8793 --enable-push
 ```
 
 Start APDS from its checkout:
@@ -286,17 +287,18 @@ To browse the feed and repository, build the app and start it from its checkout:
 APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=8794 \
   WORKSPACE_GIT_UPSTREAM=http://127.0.0.1:8793 \
   WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:8793 \
-  WIREDOVE_PREVIEW_SOURCE_REPO=Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s \
+  WIREDOVE_PREVIEW_SOURCE_REPO=KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo \
   node serve-app-node.js
 ```
 
 Run `git push` from the enrolled `master` checkout. The publisher verifies
 the signed Git ref, submits the announcement directly to APDS, and verifies
 it in the APDS poll. Open the app on port 8794 to see the announcement and
-its workspace commit link. The app can be stopped during a push. The Git
-update and its bundle still use ANBot's repository store.
+its workspace commit link. The app can be stopped during a push. APDS stores the signed
+repository records and AndFS bundle blocks. ANBot keeps the local selection,
+signing identity, and rebuildable Git cache.
 The app exposes read-only Git clone and fetch at
-`/git/Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s.git`.
+`/git/KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo.git`.
 
 Peers with connectivity to an ANBot serving the same signed repository can
 run `anbot.mjs sync --data PEER_STATE --url REACHABLE_ANBOT_ORIGIN`. For
