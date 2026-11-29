@@ -29,12 +29,11 @@ and preview routing were retired.
 - Verified the APDS reconnect fix by starting Anproto's relay before its
   upstream peer was available. It connected when the Wiredove relay started.
 
-The remaining rollout is ANBot `93061c0` on both Git replicas. The commit is
-published and adds fast-forward enforcement for signed Git updates and
-removes the publisher-qualified clone alias. Both replica services still
-run `6636c3e`. After upgrading them, confirm that both public sites still
-browse and clone the selected revision and that an unrelated Git history
-cannot replace it.
+Both production Git replicas run ANBot `93061c0`. After restarting each
+replica, verified the exact public commit and read-only clone ref and
+confirmed the retired publisher-qualified alias returns HTTP 404. The
+disposable APDS Git test verified that ANBot rejects a non-fast-forward
+publication.
 
 ## Verified starting point before the cutover
 
@@ -116,17 +115,16 @@ a rollback path. The previous deployment test already demonstrated a build
 from an isolated APDS-backed clone. Repeat it using the production peer
 workflow. GitHub and git-ssb source synchronization can run separately.
 
-## Retirement scope
+## Retired paths
 
-- Retire the older `QpmtWUnd…` public service and routing once both sites serve
-  `KVK0yrjw…` and the production rollback is verified. Ev approved a fresh
-  publication. Migrating the old signed history and preserving its clone
-  URLs are outside this cutover.
-- Remove superseded preview routing, test drop-ins and temporary pull
-  procedures once the normal path passes. Audit their live callers first.
-- Replace fixtures that expect ANBot filesystem Git records or blocks with
-  APDS-backed fixtures. Keep the old Git storage implementation out of the
-  code and avoid adding a parallel store or permanent fallback.
+- The older `QpmtWUnd…` service and public routing were removed from the live
+  configuration. Both sites now serve `KVK0yrjw…`. The new publication has
+  its own signed repository ID.
+- Removed the publisher-qualified clone alias, superseded preview routing,
+  and the temporary deployment and peer connection overrides.
+- The store, self-host, and sync fixtures use APDS for signed Git records and
+  blocks. The production replicas have no ANBot filesystem Git store.
+
 
 ## Acceptance checks
 
