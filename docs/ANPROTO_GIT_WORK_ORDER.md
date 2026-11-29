@@ -10,6 +10,32 @@ gossip connections should retrieve the signed records and missing AndFS
 blocks. Both Wiredove and Anproto should then show and clone the verified
 revision from their own APDS, even after the original publisher disconnects.
 
+## Production status
+
+The Wiredove cutover is live on both sites. The apps run release
+`cbbf692` and both APDS relays run `5febdad`. The public Git browsers and
+read-only clone URLs serve the canonical publication. The old Git service
+and preview routing were retired.
+
+- Published `cbbf6922b5602b0f1347c44c31199cde37771bcd` with peer connectivity
+  disabled. Both production replicas advanced after the writer rejoined
+  Trystero, without a temporary tunnel or production Git push.
+- Built the production app release from the verified APDS-backed replica.
+  Verified both public repository pages, exact commit and raw file reads,
+  signed Git activity, fresh clones, and rejection of Git write requests.
+- Stopped the writer and removed both replicas' Git caches from their active
+  directories. Both rebuilt from local APDS and cloned the same commit while
+  the writer was offline. The retired public clone URL returned HTTP 404.
+- Verified the APDS reconnect fix by starting Anproto's relay before its
+  upstream peer was available. It connected when the Wiredove relay started.
+
+The remaining rollout is ANBot `93061c0` on both Git replicas. The commit is
+published and adds fast-forward enforcement for signed Git updates and
+removes the publisher-qualified clone alias. Both replica services still
+run `6636c3e`. After upgrading them, confirm that both public sites still
+browse and clone the selected revision and that an unrelated Git history
+cannot replace it.
+
 ## Verified starting point before the cutover
 
 - The local Wiredove publisher already writes signed Git records, AndFS bundle
@@ -29,7 +55,7 @@ revision from their own APDS, even after the original publisher disconnects.
   See the [runtime runbook](RUNTIME_OPERATIONS.md) for effective service
   settings and rollback locations.
 
-## Rewrite
+## Design and implementation
 
 ### APDS and peer gossip
 
@@ -90,7 +116,7 @@ a rollback path. The previous deployment test already demonstrated a build
 from an isolated APDS-backed clone. Repeat it using the production peer
 workflow. GitHub and git-ssb source synchronization can run separately.
 
-## Retire after verification
+## Retirement scope
 
 - Retire the older `QpmtWUnd…` public service and routing once both sites serve
   `KVK0yrjw…` and the production rollback is verified. Ev approved a fresh
