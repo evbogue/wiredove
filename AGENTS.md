@@ -14,7 +14,9 @@ See the [app guide](anproto-app/README.md), [runtime runbook](docs/RUNTIME_OPERA
 
 Use the installed local `publish` Git remote on `master`. It verifies the
 signed update on local ANBot and the same announcement in the writer's poll
-and local app archive. Peers replicate the signed update and bundle after
+and local app archive. Start both loopback services using the runbook. If the
+hook reports `Publication pending`, run its printed retry command to deliver
+the same signed post. Peers replicate the signed update and bundle after
 reconnecting. Source synchronization to GitHub and git-ssb can run separately.
 The public ANBot source mirror preserves historical links while replication
 from the local writer is pending. See [local Git publishing](docs/RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
