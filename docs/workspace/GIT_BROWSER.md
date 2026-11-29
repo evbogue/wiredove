@@ -88,4 +88,4 @@ replication remains independent of browser refresh.
 - Verify published reads on a second node after replication. Keep browser
   tests and replication tests separately attributable.
 
-[Layout](LAYOUT.md) · [Controls](CONTROLS.md) · [Sync](SYNC.md) · [Migration work order](MIGRATION_WORK_ORDER.md) · Existing route implementation (ANBot `anbot.mjs`)
+[Layout](LAYOUT.md) · [Controls](CONTROLS.md) · [Sync](SYNC.md) · Existing route implementation (ANBot `anbot.mjs`)
