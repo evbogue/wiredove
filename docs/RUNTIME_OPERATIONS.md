@@ -223,20 +223,19 @@ Both domains use the same verified source checkout under
 | anproto.com | `anproto-app-anproto.service` | 8795 | `/var/lib/shadcn-wiredove` |
 | wiredove.net | `anproto-app-wiredove.service` | 8796 | `/root/wiredove/data` |
 
-Run `git push` through the local publishing remote first. On the server, clone
-or fetch the reviewed GitHub commit into a fresh release directory, verify HEAD,
-install the locked dependencies, and build. Set
-`WIREDOVE_PREVIEW_SOURCE_REPO=QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI`
-for the build while this is the public historical source repository. Back up both
-unit files, change their `WorkingDirectory`, reload systemd and restart the
-units. Check both titles and compare their public JavaScript hashes to the build.
-Restore the previous unit files and restart to roll back a release.
+Run `git push` through the local publishing remote. Wait for the production
+replicas to select the signed commit. Clone the exact commit from one of the
+public Git URLs in [production Git replication](#production-git-replication)
+into a fresh release directory, verify HEAD, run `git fsck`, install the locked
+dependencies, and build with `ANPROTO_GIT_REPO` set to the canonical ID.
+Use the standalone feed mode by setting `WIREDOVE_PREVIEW_FEED_BACKEND=` and
+`VITE_WIREDOVE_HOSTED=0`. Back up the effective unit settings, switch both
+working directories, reload systemd, and restart the app units. Check both
+titles, the feed and Git routes, and compare public JavaScript hashes to the
+build. Restore the previous working directories and restart to roll back.
 
 The proxy redirects shadcn.anproto.com to anproto.com, retaining path and query.
-The disabled legacy Wiredove unit and the old anproto.com checkout are retained
-for rollback. The pre-cutover proxy map is at
-`/root/deploy-backups/anproto-app-domains-before-7f91d09.json`. The Wiredove service
-retains its existing VAPID key and media storage.
+Wiredove uses its existing VAPID configuration and media storage.
 
 The existing pub.wiredove.net APDS relay remains active. The two additional
 services `apds-wiredove.service` and `apds-anproto.service` use separate stores on
@@ -248,22 +247,31 @@ any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
 Set `APDS_ALTERNATE_RELAY_URL` to the other site's relay. It appears in Peers
 and connects only when the user selects Connect.
 
-### Historical public ANBot source for ANProto App
+### Production Git replication
 
-The dedicated shadcn-wiredove-anbot.service serves Wiredove master on production
-loopback port 18794. Its publication and signing state live in
-/var/lib/shadcn-wiredove-anbot. Retain that directory across releases.
-The public clone URL is
-`https://shadcn.anproto.com/git/QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI.git`.
-Keep the existing local ANBot publication as a separate mirror.
+The canonical Wiredove repository is
+`KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo`. Both domains expose
+`/git/KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo.git` for read-only
+clone and fetch. `ANPROTO_GIT_REPO` selects it in each app. Set
+`ANPROTO_GIT_UPSTREAM` to the site's local replica.
 
-The service keeps the existing repository record and signed history available
-under `https://anproto.com/git/QpmtWUndAG3fwbTFwAPtU1OxHsQZh7IN2dJ4aBK78AI.git`.
-The previous staging URL redirects to this origin. Direct deploy-host pushes are
-outside the current local-first workflow. Production Git bundle replication
-still needs a publishing identity compatible with the existing public repository.
-Until then the application release pulls the verified GitHub branch.
+| Site | Git replica unit | Git origin | APDS origin |
+| --- | --- | --- | --- |
+| Wiredove | `anproto-git-wiredove.service` | `http://127.0.0.1:18795` | `http://127.0.0.1:9001` |
+| Anproto | `anproto-git-anproto.service` | `http://127.0.0.1:18796` | `http://127.0.0.1:9002` |
 
+Wiredove's replica pulls from Trystero room
+`wiredove-KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo`. Its APDS gossips
+signed records with Anproto's APDS, which requests missing AndFS blocks on
+the same connection. Anproto's replica verifies and selects from its own
+APDS WebSocket endpoint. The replicas keep serving their last verified Git
+revision during outages. Use `git ls-remote` on both public URLs and
+`journalctl -u anproto-git-wiredove -u anproto-git-anproto` to check
+convergence.
+
+The ANBot units keep only their serving selection, identity, and caches.
+APDS holds the durable signed records and AndFS blocks. Keep the writer's
+signing key private. The production Git endpoints accept read operations.
 
 ## Local Anproto Git publishing
 
@@ -272,7 +280,9 @@ Start APDS before the writer so ANBot can recover the selected Git bundle.
 Start the Wiredove writer from the ANBot checkout:
 
 ```sh
-ANBOT_APDS_ORIGIN=http://127.0.0.1:9000 node anbot.mjs serve --data "$HOME/.anbot-wiredove-apds" --host 127.0.0.1 --port 8793 --enable-push
+ANBOT_APDS_ORIGIN=http://127.0.0.1:9000 node anbot.mjs serve \
+  --data "$HOME/.anbot-wiredove-apds" --host 127.0.0.1 --port 8793 --enable-push \
+  --trystero-room wiredove-KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo
 ```
 
 Start APDS from its checkout:
@@ -286,8 +296,8 @@ To browse the feed and repository, build the app and start it from its checkout:
 ```sh
 APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=8794 \
   WORKSPACE_GIT_UPSTREAM=http://127.0.0.1:8793 \
-  WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:8793 \
-  WIREDOVE_PREVIEW_SOURCE_REPO=KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo \
+  ANPROTO_GIT_UPSTREAM=http://127.0.0.1:8793 \
+  ANPROTO_GIT_REPO=KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo \
   node serve-app-node.js
 ```
 
@@ -300,9 +310,8 @@ signing identity, and rebuildable Git cache.
 The app exposes read-only Git clone and fetch at
 `/git/KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo.git`.
 
-Peers with connectivity to an ANBot serving the same signed repository can
-run `anbot.mjs sync --data PEER_STATE --url REACHABLE_ANBOT_ORIGIN`. For
-ongoing pulls, run their ANBot with `serve --sync-from REACHABLE_ANBOT_ORIGIN`.
-The replica can use its own state to serve Git after the source disconnects.
-The private loopback writer must be reachable via a separately configured
-peer connection or replica for sync from another machine.
+On Ev's Mac, launch agents `net.wiredove.apds-git` and
+`net.wiredove.anbot-git` keep the local services running. Production can
+catch up as soon as the writer reconnects to Trystero. The Git cache can be
+rebuilt from APDS and the selected revision; the source checkout is only
+needed for new local Git pushes.

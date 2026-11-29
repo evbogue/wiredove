@@ -70,14 +70,14 @@ function browseFeedProxy(origin, backend) {
 }
 
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), 'WIREDOVE_PREVIEW_')
+  const env = loadEnv(mode, fileURLToPath(new URL('.', import.meta.url)), ['WIREDOVE_PREVIEW_', 'ANPROTO_GIT_'])
   const backend = env.WIREDOVE_PREVIEW_BACKEND || 'http://127.0.0.1:8000'
   const feedBackend = env.WIREDOVE_PREVIEW_FEED_BACKEND
   const shareBackend = env.WIREDOVE_PREVIEW_SHARE_BACKEND
   const gitBackend = env.WIREDOVE_PREVIEW_GIT_BACKEND || backend
-  const sourceRepo = env.WIREDOVE_PREVIEW_SOURCE_REPO?.trim() || ''
+  const sourceRepo = env.ANPROTO_GIT_REPO?.trim() || ''
   if (sourceRepo && !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo)) {
-    throw new Error('WIREDOVE_PREVIEW_SOURCE_REPO must be a full ANProto repository hash in URL-safe Base64.')
+    throw new Error('ANPROTO_GIT_REPO must be a full ANProto repository hash in URL-safe Base64.')
   }
   const proxy = Object.fromEntries(
     ['/api/notifications', '/vapid-public-key', '/api/application', '/sync/status', '/gossip/poll', '/posts', '/wiredove/image']
@@ -104,7 +104,7 @@ export default defineConfig(({ mode }) => {
   return {
     plugins: [react(), tailwindcss(), feedBackend && browseFeedProxy(feedBackend, backend)],
     define: {
-      'import.meta.env.WIREDOVE_PREVIEW_SOURCE_REPO': JSON.stringify(sourceRepo),
+      'import.meta.env.ANPROTO_GIT_REPO': JSON.stringify(sourceRepo),
       'import.meta.env.WIREDOVE_PREVIEW_REMOTE_FEED': JSON.stringify(Boolean(feedBackend)),
       'import.meta.env.WIREDOVE_PREVIEW_SHARE_ORIGIN': JSON.stringify(shareBackend ? new URL(shareBackend).origin : null),
     },

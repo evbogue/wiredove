@@ -19,6 +19,5 @@ the announcement from APDS and can be stopped during a push. If the hook
 reports `Publication pending`, run its printed retry command to deliver
 the same signed post. Peers replicate the signed update and bundle after
 reconnecting. Source synchronization to GitHub and git-ssb can run separately.
-The public ANBot source mirror preserves historical links while replication
-from the local writer is pending. See [local Git publishing](docs/RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
+Both public sites serve the canonical repository from their APDS replicas. See [local Git publishing](docs/RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
 and [production deployment](docs/RUNTIME_OPERATIONS.md#anproto-app-production-deployment).

@@ -18,7 +18,7 @@ import { ChoosePublicKey } from './ChoosePublicKey'
 import { Settings } from './Settings'
 import { Repository } from './Workspace'
 
-const sourceRepo = import.meta.env.WIREDOVE_PREVIEW_SOURCE_REPO
+const sourceRepo = import.meta.env.ANPROTO_GIT_REPO
 const sourceHref = sourceRepo && gitHref({ repo: sourceRepo, kind: 'tree', path: 'anproto-app' })
 
 const Peers = lazy(() => import('./Peers'))
@@ -160,7 +160,7 @@ export default function App() {
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button asChild variant="ghost" size="icon" className="size-8 shrink-0 sm:size-10">
-                    <a href={sourceHref} aria-label="Wiredove shadcn preview source code" aria-current={hash === sourceHref.slice(1) ? 'page' : undefined}>
+                    <a href={sourceHref} aria-label="Wiredove source code" aria-current={hash === sourceHref.slice(1) ? 'page' : undefined}>
                       <FolderGit2 aria-hidden="true" />
                     </a>
                   </Button>

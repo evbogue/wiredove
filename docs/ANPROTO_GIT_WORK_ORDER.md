@@ -10,7 +10,7 @@ gossip connections should retrieve the signed records and missing AndFS
 blocks. Both Wiredove and Anproto should then show and clone the verified
 revision from their own APDS, even after the original publisher disconnects.
 
-## Verified starting point
+## Verified starting point before the cutover
 
 - The local Wiredove publisher already writes signed Git records, AndFS bundle
   blocks, and the signed announcement to APDS. The Git filesystem fallback was
@@ -24,9 +24,8 @@ revision from their own APDS, even after the original publisher disconnects.
   signed update, manifest and 17 chunks, and verified the update after restart
   with zero additional fetches. The test used a temporary connection to the
   local publisher. That connection was removed after the test.
-- The public Git routes still serve the older publication `QpmtWUnd…` at
-  `94514ae`. The new repository is present in production APDS, but the public
-  Git service is not selecting or serving it. Both sites use ANProto App.
+- Before the cutover the public Git routes served the older publication `QpmtWUnd…` at
+  `94514ae`. Production APDS held the new repository before the Git routes switched. Both sites use ANProto App.
   See the [runtime runbook](RUNTIME_OPERATIONS.md) for effective service
   settings and rollback locations.
 

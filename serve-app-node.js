@@ -43,9 +43,11 @@ const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifi
 const previewFiles = new Set(['/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
 const readPaths = /^(?:\/(?:blobs|media)\/.+|\/api\/(?:public-record|git\/.+)|\/sync\/status|\/[A-Za-z0-9_-]{8,43})$/
 
-const sourceRepo = process.env.WIREDOVE_PREVIEW_SOURCE_REPO
-const sourceGateway = createWorkspaceGitGateway(process.env.WIREDOVE_SOURCE_GIT_UPSTREAM)
-if (sourceGateway && !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo || '')) throw Error('Set a valid WIREDOVE_PREVIEW_SOURCE_REPO for the source gateway')
+const sourceRepo = process.env.ANPROTO_GIT_REPO
+const sourceGateway = createWorkspaceGitGateway(process.env.ANPROTO_GIT_UPSTREAM)
+if ((sourceRepo || sourceGateway) && (!sourceGateway || !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo || ''))) {
+  throw Error('Set ANPROTO_GIT_REPO and ANPROTO_GIT_UPSTREAM for the source gateway')
+}
 
 const server = createNodeServer(async request => {
   const { pathname, search } = new URL(request.url)
@@ -60,7 +62,8 @@ const server = createNodeServer(async request => {
     const advertise = request.method === 'GET' && pathname === transport + 'info/refs' && search === '?service=git-upload-pack'
     const fetchPack = request.method === 'POST' && pathname === transport + 'git-upload-pack' && !search
     const browse = read && (pathname.startsWith('/api/git/' + sourceRepo + '/') || pathname.startsWith('/git/' + sourceRepo + '/'))
-    if (advertise || fetchPack || browse) return await sourceGateway(request) || new Response(null, { status: 404 })
+    const activity = request.method === 'GET' && pathname === '/gossip/poll'
+    if (advertise || fetchPack || browse || activity) return await sourceGateway(request) || new Response(null, { status: 404 })
   }
   if (shareAssetPaths.has(pathname)) return shareAssets(request)
   if ((request.method === 'POST' && notificationWrites.has(pathname)) || apiPaths.has(pathname) || (read && readPaths.test(pathname))
