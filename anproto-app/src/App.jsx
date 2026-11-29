@@ -2,7 +2,7 @@ import { gitHref } from './git-route.js'
 import { birdPaths } from '../../legacy-wiredove/client/ui/wiredove-bird.js'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelsTopLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
+import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelsTopLeft, PanelLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -49,6 +49,19 @@ function WorkspaceSidebar({ repository, profile }) {
         </SidebarMenu>
       </SidebarFooter>
     </Sidebar>
+  )
+}
+
+function WorkspaceMenuRow({ setMode, setDrawerOpen }) {
+  const { setOpenMobile } = useSidebar()
+  return (
+    <Button variant="ghost" className="justify-start" onClick={() => {
+      flushSync(() => setMode('workspace'))
+      setDrawerOpen(false)
+      setOpenMobile(true)
+    }}>
+      <PanelLeft aria-hidden="true" /> Workspaces
+    </Button>
   )
 }
 
@@ -199,6 +212,7 @@ export default function App() {
                       }} />
                   </label>
                   <div className="flex flex-col gap-1">
+                    <WorkspaceMenuRow setMode={setMode} setDrawerOpen={setDrawerOpen} />
                     <Button variant={workspace ? 'secondary' : 'ghost'} className="justify-start"
                       onClick={() => { setMode(workspace ? 'social' : 'workspace'); setDrawerOpen(false) }}>
                       <PanelsTopLeft aria-hidden="true" /> {workspace ? 'Turn off Workspace view' : 'Turn on Workspace view'}
