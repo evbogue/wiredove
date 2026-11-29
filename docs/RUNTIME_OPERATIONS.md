@@ -263,3 +263,37 @@ The previous staging URL redirects to this origin. Direct deploy-host pushes are
 outside the current local-first workflow. Production Git bundle replication
 still needs a publishing identity compatible with the existing public repository.
 Until then the application release pulls the verified GitHub branch.
+
+
+## Local Anproto Git publishing
+
+Use two loopback listeners, with the local signed Git writer on port 8793 and
+ANProto App on port 8794. Build the app first. Start the existing Wiredove
+writer from the ANBot checkout:
+
+```sh
+node anbot.mjs serve --data "$HOME/.anbot-wiredove-git" --host 127.0.0.1 --port 8793 --enable-push
+```
+
+Start the app from its checkout with a local archive:
+
+```sh
+env -u APDS_ORIGIN DATA_DIR="$HOME/.anbot-wiredove-preview" HOST=127.0.0.1 PORT=8794 \
+  WORKSPACE_GIT_UPSTREAM=http://127.0.0.1:8793 \
+  WIREDOVE_SOURCE_GIT_UPSTREAM=http://127.0.0.1:8793 \
+  WIREDOVE_PREVIEW_SOURCE_REPO=Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s \
+  node serve-app-node.js
+```
+
+Run `git push` from the enrolled `master` checkout. The publisher verifies
+the signed Git ref, the writer's poll, and local app archive delivery. Open
+the app on port 8794 to see the announcement and its workspace commit link.
+The app exposes read-only Git clone and fetch at
+`/git/Rcscq09lRjaEM4ZSMUVU-a4PA9vaMy8ZFig5Ip0fN8s.git`.
+
+Peers with connectivity to an ANBot serving the same signed repository can
+run `anbot.mjs sync --data PEER_STATE --url REACHABLE_ANBOT_ORIGIN`. For
+ongoing pulls, run their ANBot with `serve --sync-from REACHABLE_ANBOT_ORIGIN`.
+The replica can use its own state to serve Git after the source disconnects.
+The private loopback writer must be reachable via a separately configured
+peer connection or replica for sync from another machine.

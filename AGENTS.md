@@ -12,8 +12,10 @@
 
 See the [app guide](anproto-app/README.md), [runtime runbook](docs/RUNTIME_OPERATIONS.md), and [agent publishing guide](docs/AGENT_PUBLISHING.md). The publishing guide describes workflows for separately authorized posts. Keep keys, backups, configuration, and runtime data out of commits.
 
-Use the installed local `publish` Git remote on `master`. It publishes to local
-ANBot, GitHub, and git-ssb, and verifies the public announcement. Production
-deployments pull verified source on the server. The public ANBot source mirror
-preserves historical links while local-first Git bundle replication is pending.
-See [production deployment](docs/RUNTIME_OPERATIONS.md#anproto-app-production-deployment).
+Use the installed local `publish` Git remote on `master`. It verifies the
+signed update on local ANBot and the same announcement in the writer's poll
+and local app archive. Peers replicate the signed update and bundle after
+reconnecting. Source synchronization to GitHub and git-ssb can run separately.
+The public ANBot source mirror preserves historical links while replication
+from the local writer is pending. See [local Git publishing](docs/RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
+and [production deployment](docs/RUNTIME_OPERATIONS.md#anproto-app-production-deployment).

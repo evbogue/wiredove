@@ -6,7 +6,14 @@ Use one signed repository hash for Wiredove source across the publisher, replica
 
 ANProto App is the only supported app location for this cutover. Run app-facing clone, Git browser, and raw-file checks through ANProto App. Remove app routing and configuration used solely by retired locations after verifying that ANProto App has no dependency on them. Preserve signed repository history and the Git and AndFS interfaces needed for replication and recovery.
 
-## Current failure
+## Local publisher cutover
+
+The enrolled Wiredove push now completes after the loopback ANBot and local
+app archive verify the signed update and its announcement. Public replication
+is a subsequent peer operation. See [local Git publishing](RUNTIME_OPERATIONS.md#local-anproto-git-publishing)
+for the running configuration.
+
+## Public repository identity
 
 ANBot already implements the core model. `repository.mjs` creates a native bundle, `storage.mjs` stores it by AndFS manifest hash, and `sync.mjs` fetches signed records and verified blocks from another node. The bare repository is a serving cache.
 
@@ -18,13 +25,16 @@ Wiredove's local publishing hook pushes to a loopback ANBot repository identifie
 2. **Use the shared AndFS path.** Keep the existing signed `git-repo` and `git-update` formats. Use native Git to create one self-contained bundle per branch update for the first cutover. Route file storage and retrieval through the existing AndFS adapter over APDS. Preserve existing manifest hashes and support reading historic blocks during migration. Pin or retain the manifest and all referenced chunks for each supported update. Keep Git pack and ref handling in the ANBot adapter. Defer incremental packs, multiple branches, and delegation until the single-ref workflow works.
 3. **Converge the write paths.** Have CLI publication and signed Git receive, wherever retained, call the same ref-advance operation. Serialize advances for the canonical repo and ref. Verify the signer, expected previous update, and fast-forward relationship. Verify the bundle and exact advertised ref and commit before selecting the update. Make the blocks and signed record available to replicas before advertising the new selection. A retry after interruption reuses a durably staged update and its bundle.
 4. **Replicate and verify the public ref.** Configure a disposable second node with the canonical hash and its verified publisher. Use ANBot's existing sync path as the baseline and replace its Git-specific block path with shared AndFS retrieval once APDS can provide the same bytes. Validate Git connectivity before switching the replica's selected ref. Missing chunks, invalid records, or incompatible ancestry leave the last valid ref cloneable. Wire the production read route to the verified replica after the recovery test passes.
-5. **Simplify the publishing hook.** Make Anproto publication complete when the canonical public Git endpoint advertises the exact intended ref and the matching commit is accessible in the Git browser. Track feed delivery separately and link to that verified commit. A lagging replica leaves a retryable publication pending. After cutover, remove the separate local Wiredove publication, GitHub-based commit links and any requirement to push to GitHub or git-ssb for Anproto publication. Remove duplicate Git block stores and transport code once recovery from existing records has passed. Preserve historical clone URLs, signed records, and required read compatibility. Keep application deployment outside the Git publication path.
+5. **Verify public replication independently.** Track the exact public ref,
+   commit page, and any public feed delivery separately from local publication.
+   Preserve historical clone URLs, signed records, and required reads. Keep
+   application deployment outside the Git publication path.
 
 ## Code and configuration to retire
 
 | Area | Retirement decision | Gate |
 | --- | --- | --- |
-| Local publisher | Remove GitHub and git-ssb delivery and ancestry checks from the Wiredove publishing profile and installer defaults. Replace GitHub announcement URLs and the separate local repository selection. Keep the saved-post retry behavior. Delete generic fan-out code only after checking the other enrolled profiles. | A normal Wiredove push reaches the public Anproto ref and retries independently of either external remote. |
+| Local publisher | Remove GitHub and git-ssb delivery and ancestry checks from the Wiredove publishing profile and installer defaults. Replace GitHub announcement URLs and the separate local repository selection. Keep the saved-post retry behavior. Delete generic fan-out code only after checking the other enrolled profiles. | A normal Wiredove push finishes locally, and a peer independently verifies and serves its update. |
 | ANBot storage and sync | Replace the private block-store wiring in `storage.mjs`, the block-fetch and reconstruction logic in `sync.mjs`, and the block-serving plumbing in `anbot.mjs` where shared APDS/AndFS provides equivalent reads. Inventory HTTP and Trystero consumers before removing flags or routes. Keep any legacy reads still needed to recover historical bundles. | A fresh replica can recover both new and historical bundles through the shared adapter. |
 | ANBot publication | Consolidate CLI publication and `stageReceive` around one verified ref-advance operation. Remove duplicate bundle, selection, and verification steps where the shared operation covers them. Keep native Git clone/fetch and signed receive on the canonical writer where the normal push workflow uses it. | CLI and receive tests enforce the same signer, ref, durability, and retry rules. |
 | Wiredove server and Git browser | Point the gateway configured by `WIREDOVE_PREVIEW_SOURCE_REPO` and `WIREDOVE_SOURCE_GIT_UPSTREAM` at the verified replica. Remove preview-specific and retired app routing once ANProto App uses the canonical route. Preserve historical repository and commit links used by ANProto App and any clone aliases still needed by supported Git clients. | Exact-commit and historical-file URLs work before and after the routing change. |
@@ -37,5 +47,5 @@ Before deleting code, inventory callers in Wiredove, ANBot, APDS, AndFS, and the
 - Push two successive commits through the normal entry point using disposable identities and repositories. The same repository hash serves both writes, and ordinary Git clone and fetch see the matching commit on an independently configured replica.
 - Rebuild the replica with its Git cache deleted and the original source checkout unavailable. Use only signed records and the AndFS manifests and chunks. Verify the exact commit and a historical file in the Git browser through ANProto App.
 - Simulate a missing or corrupt chunk, a wrong publisher, a non-fast-forward, concurrent advances, and an interruption before selection. Confirm the previously verified ref remains cloneable and a valid retry converges.
-- Simulate the local mirror advancing while the public replica lags. Confirm the queue reports pending and a later retry verifies the public ref without creating a second signed update or feed post.
+- Simulate the local mirror advancing while the public replica lags. Confirm local publication completes, then sync the replica and verify its ref without creating a second signed update or feed post.
 - Run ANBot's self-host, push, sync, and backend HTTP checks alongside the publishing-hook integration checks. Verify the canonical production ref and browser URL at cutover before retiring the old paths.
