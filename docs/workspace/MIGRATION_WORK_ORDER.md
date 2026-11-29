@@ -58,9 +58,7 @@ edit-history bodies use the shared Markdown renderer for text and links.
 Local publishing confirms success with a short toast and keeps pending
 delivery visible beside the composer across reload. Reply cards link to their
 parent from the feed. Message routes show the immediate parent above the
-selected reply and group direct children with a shallow thread line. The
-[reply and thread work order](REPLY_THREAD_WORK_ORDER.md) records item 5
-implementation and acceptance.
+selected reply and group direct children with a shallow thread line. Walkthrough item 5 was accepted after browser review on 24 November 2026.
 
 Walkthrough item 6, sharing and author links, passed on 24 November 2026.
 Chrome at 320px and 1280px verified that author names and avatars open the

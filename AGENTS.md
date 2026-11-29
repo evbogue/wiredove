@@ -10,6 +10,8 @@
 
 ## Development and releases
 
+Remove completed work orders after preserving any needed operational guidance and updating references.
+
 See the [app guide](anproto-app/README.md), [runtime runbook](docs/RUNTIME_OPERATIONS.md), and [agent publishing guide](docs/AGENT_PUBLISHING.md). The publishing guide describes workflows for separately authorized posts. Keep keys, backups, configuration, and runtime data out of commits.
 
 Use the installed local `publish` Git remote on `master`. It verifies the
