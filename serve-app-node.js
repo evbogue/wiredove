@@ -38,7 +38,10 @@ const backend = await createWiredoveHandler({
   env: { ...process.env, DATA_DIR: resolve(DATA_DIR), VAPID_CONFIG_PATH: VAPID_CONFIG_PATH ? resolve(VAPID_CONFIG_PATH) : resolve(DATA_DIR, 'vapid.json') },
 })
 const shareAssets = createStaticHandler({ root: resolve(project, 'legacy-wiredove') })
-const shareAssetPaths = new Set(['/public-share.css', '/wiredove-share-bird.png'])
+const shareAssetPaths = new Set([
+  '/public-share.css', '/wiredove-share-bird.png',
+  '/client/ui/share-palette.css', '/vendor/source-sans-3/source-sans-3-latin-wght-normal.woff2',
+])
 const apiPaths = new Set(['/api/application', '/api/media', '/api/share'])
 const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])
 const previewFiles = new Set(['/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
