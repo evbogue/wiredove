@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePostPages } from './hooks/use-post-pages'
 import { usePreference } from './hooks/use-preview-state'
-import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readFeed, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, readStoredFeed, retryPost, saveComposerDraft } from './social'
+import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, retryPost, saveComposerDraft } from './social'
 
 import { authorName, collectThread, indexMessages, replyParentId, socialHref, socialRoute } from './messages'
 import { DraftAttachmentsPreview, MediaAttachments, MediaPicker } from './MediaAttachments'
@@ -28,7 +28,7 @@ import { isProfileUpdate } from '../../legacy-wiredove/client/ui/profile-update.
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
 import { mergeAuthorProfile } from './author-profiles'
 import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wiredove/network_queue.js'
-import { announcePeerPost, mirrorArchive, peerPostsSnapshot, recentPeerFeedReady, requestHash, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
+import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 
 const feedPollInterval = 10000
 
@@ -49,7 +49,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const [draftAttachments, setDraftAttachments] = useState([])
   const draftMediaInput = useRef(null)
   const actionMediaInput = useRef(null)
-  const [feed, setFeed] = useState(() => ({ posts: [], authors: new Set() }))
+  const [feed] = useState(() => ({ posts: [], authors: new Set() }))
   const [gitPosts, setGitPosts] = useState([])
   const [busy, setBusy] = useState(null)
   const [pending, setPending] = useState(null)
@@ -85,7 +85,6 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const replyTrigger = useRef(null)
   const selectedReply = useRef(null)
   const sentReply = useRef(null)
-  const feedCheckpoint = useRef(null)
   const peerPosts = useSyncExternalStore(subscribePeerPosts, peerPostsSnapshot)
   const recentReady = useSyncExternalStore(subscribePeerPosts, recentPeerFeedReady)
   const [lookup, setLookup] = useState(null)
@@ -364,34 +363,22 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
     async function refresh() {
       if (controller.signal.aborted || document.hidden || running) return
       running = true
-      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(20000)])
-      const gitRefresh = refreshGit(signal)
       try {
-        if (!feedCheckpoint.current) {
-          const cached = await readStoredFeed(readOnly).catch(() => null)
-          if (cached && !controller.signal.aborted) {
-            feedCheckpoint.current = cached
-            setFeed(cached)
-            void mirrorArchive(cached.posts)
-            setLoaded(true)
-          }
-        }
-        const value = await readFeed(hosted, signal, feedCheckpoint.current, readOnly)
+        setLoaded(true)
+        await startPeerSync()
         if (!controller.signal.aborted) {
-          feedCheckpoint.current = value
-          setFeed(value)
-          void mirrorArchive(value.posts)
+          setLoaded(true)
           setFeedError('')
         }
+        await refreshGit(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]))
       } catch (error) {
-        if (!controller.signal.aborted) setFeedError(error.message)
-      } finally {
-        if (!controller.signal.aborted) setLoaded(true)
-        await gitRefresh
-        running = false
         if (!controller.signal.aborted) {
-          if (!document.hidden) timer = setTimeout(refresh, feedPollInterval)
+          setLoaded(true)
+          setFeedError(error.message)
         }
+      } finally {
+        running = false
+        if (!controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, feedPollInterval)
       }
     }
 
@@ -733,6 +720,11 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
       {hasMore && (
         <div ref={sentinel} className="flex justify-center">
           <Button variant="outline" onClick={loadMore}>Load more posts</Button>
+        </div>
+      )}
+      {!hasMore && !searching && (!route || route.kind === 'author') && olderPeerPostsAvailable(route?.id) && (
+        <div className="flex justify-center">
+          <Button variant="outline" onClick={() => requestOlderPeerPosts(route?.id)}>Load older posts</Button>
         </div>
       )}
       {missingId && (

@@ -3,20 +3,16 @@ import { subscribeRenderer } from '../../legacy-wiredove/client/runtime/render-d
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
 import { createBrowserStore } from '../../legacy-wiredove/client/runtime/browser-store.js'
 import { an } from '../../legacy-wiredove/vendor/anproto/an.js'
-import { hostedPreview, isFeedPost, openIdentity, protocol } from './social'
+import { hostedPreview, openIdentity, protocol, readStoredFeed } from './social'
 import { fetchLegacyPeerImage, legacyImage, maxLegacyImageBytes } from './peer-media'
 
 const maxRecordBytes = 2 * 1024 * 1024
 const maxPending = 1800
 const historyDepth = 32
-const day = 24 * 60 * 60 * 1000
-const recentLimit = 50
 const wantedImages = new Map()
 const imageFetches = new Map()
 let recentReady = false
 let publishedRecentReady = false
-let recentFloor = 0
-let priming
 const cache = createBrowserStore('wiredove-shadcn-peer-records-' + (hostedPreview ? 'hosted' : 'archive'))
 const posts = new Map()
 const listeners = new Set()
@@ -50,55 +46,42 @@ export function peerPostsSnapshot() {
 export const recentPeerFeedReady = () => publishedRecentReady
 
 export function primePeerFeed(relay) {
-  priming ||= (async () => {
-    if (!relay) return
-    const signal = AbortSignal.timeout(4500)
-    const origin = relay.replace(/^ws/, 'http')
-    const now = Date.now()
-    const checked = new Set()
-    const recentTimestamps = []
-    for (const windowDays of [7, 30]) {
-      let since = now - day * windowDays
-      for (let page = 0; page < 6; page++) {
-        const request = new URL('/gossip/poll', origin)
-        request.searchParams.set('since', since)
-        request.searchParams.set('limit', '200')
-        const response = await fetch(request, { signal, cache: 'no-store' })
-        if (!response.ok) return
-        const { messages, nextSince } = await response.json()
-        if (!Array.isArray(messages) || messages.length > 200 || !Number.isSafeInteger(nextSince)) return
-        const records = []
-        for (let index = 0; index + 1 < messages.length; index++) {
-          const signature = messages[index]
-          const proof = await protocol.open(signature).catch(() => null)
-          if (!proof || blocked(proof.author)) continue
-          const content = messages[index + 1]
-          const post = await protocol.verify(signature, content, { maxBytes: maxRecordBytes }).catch(() => null)
-          if (!post?.parsed || typeof post.parsed !== 'object') continue
-          index++
-          if (checked.has(post.id)) continue
-          checked.add(post.id)
-          records.push(post)
-          if (!post.parsed.edit && isFeedPost(post.parsed)) {
-            recentTimestamps.push(post.timestamp)
-          }
+  if (!relay) return Promise.resolve()
+  const origin = relay.replace(/^ws/, 'http')
+  const refresh = async () => {
+    try {
+      const response = await fetch(new URL('/gossip/heads', origin), {
+        signal: AbortSignal.timeout(10000), cache: 'no-store',
+      })
+      if (!response.ok) throw Error(`Head discovery failed (${response.status})`)
+      const { heads } = await response.json()
+      if (!Array.isArray(heads)) throw Error('Invalid feed heads')
+      for (const head of heads) {
+        if (isMessageHash(head?.author) && isMessageHash(head?.id) && !blocked(head.author)) {
+          void requestHash(head.id, { priority: 'normal', author: head.author }).catch(() => {})
         }
-        for (const post of records) {
-          if (!posts.has(post.id)) posts.set(post.id, post)
-          void cache.set(post.id, { signature: post.signature, content: post.content }).catch(() => {})
-        }
-        void mirrorArchive(records)
-        if (messages.length < 200 || nextSince <= since) break
-        since = nextSince
       }
-      if (recentTimestamps.length >= recentLimit) break
+    } catch (error) {
+      console.warn('Could not discover feed heads', error)
     }
-    recentFloor = recentTimestamps.sort((a, b) => b - a)[recentLimit - 1] || 0
-  })().catch(() => {}).finally(() => {
-    recentReady = true
-    changed()
-  })
-  return priming
+  }
+  void refresh()
+  const timer = setInterval(refresh, 30000)
+  return Promise.resolve(() => clearInterval(timer))
+}
+
+export function olderPeerPostsAvailable(author) {
+  return [...posts.values()].some(post => (!author || post.author === author)
+    && isMessageHash(post.parsed.previous) && !posts.has(post.parsed.previous))
+}
+
+export function requestOlderPeerPosts(author) {
+  const missing = new Map()
+  for (const post of posts.values()) {
+    if ((!author || post.author === author) && isMessageHash(post.parsed.previous)
+        && !posts.has(post.parsed.previous)) missing.set(post.parsed.previous, post.author)
+  }
+  for (const [id, owner] of missing) void requestHash(id, { priority: 'normal', retry: true, author: owner }).catch(() => {})
 }
 
 export async function acceptPeerBlob(blob) {
@@ -127,6 +110,7 @@ async function accept(apds, signature, proof, { cached, retry = false } = {}) {
   const id = await an.hash(signature)
   if (posts.has(id)) return posts.get(id)
   const request = requested.get(id) || requested.get(proof.author)
+  if (request?.author && request.author !== proof.author) return
   const content = cached ? cached.content : await apds.get(proof.contentHash)
   if (typeof content !== 'string') {
     const waiting = signaturesByBody.get(proof.contentHash) || new Map()
@@ -138,7 +122,7 @@ async function accept(apds, signature, proof, { cached, retry = false } = {}) {
       lookup.body = proof.contentHash
       lookupListeners.get(target)?.forEach(listener => listener(proof.contentHash))
     }
-    queueSend(proof.contentHash, { priority: request?.priority || (proof.timestamp < recentFloor ? 'low' : 'normal'), retry })
+    queueSend(proof.contentHash, { priority: request?.priority || 'normal', retry })
     return
   }
   const post = await protocol.verify(signature, content, { maxBytes: maxRecordBytes }).catch(() => null)
@@ -157,7 +141,7 @@ async function accept(apds, signature, proof, { cached, retry = false } = {}) {
     const previous = post.parsed.previous
     const depth = request?.depth ?? historyDepth
     if (depth > 0 && isMessageHash(previous) && previous !== id) {
-      void requestHash(previous, { priority: 'low', depth: depth - 1 }).catch(() => {})
+      void requestHash(previous, { priority: 'low', depth: depth - 1, author: post.author }).catch(() => {})
     }
   }
   return post
@@ -192,23 +176,56 @@ export function startPeerSync() {
       shouldWe() {},
       blob: blob => received(apds, blob).catch(error => console.warn('Peer record processing failed', error)),
     })
-    void cache.entries().then(async records => {
-      for (const [, record] of records) {
-        const proof = await protocol.open(record.signature).catch(() => null)
-        if (proof) await accept(apds, record.signature, proof, { cached: record })
+    // Publish local records as they are verified; network discovery is independent.
+    recentReady = true
+    changed()
+    const hashes = await apds.getHashLog()
+    for (const id of hashes) {
+      const signature = await apds.get(id)
+      if (typeof signature !== 'string') continue
+      const proof = await protocol.open(signature).catch(() => null)
+      if (!proof || await an.hash(signature) !== id) continue
+      const content = await apds.get(proof.contentHash)
+      if (typeof content === 'string') await accept(apds, signature, proof, { cached: { content } })
+    }
+    // Older app versions stored verified peer records in a separate cache.
+    const migrated = await cache.get('local-feed-migrated').catch(() => false)
+    const records = migrated ? [] : await cache.entries().catch(() => [])
+    for (const [, record] of records) {
+      if (!record || typeof record !== 'object') continue
+      const proof = await protocol.open(record.signature).catch(() => null)
+      if (proof) {
+        const post = await accept(apds, record.signature, proof, { cached: record })
+        if (post) {
+          if (!await apds.get(post.contentHash)) await apds.make(post.content)
+          if (!await apds.get(post.id)) await apds.add(post.signature)
+        }
       }
-    }).catch(error => console.warn('Peer cache could not be loaded', error))
+    }
+    // Migrate snapshots written by the former remote-feed reader into APDS.
+    if (!migrated) for (const browsing of [false, true]) {
+      const snapshot = await readStoredFeed(browsing).catch(() => null)
+      for (const record of snapshot?.posts || []) {
+        const post = await protocol.verify(record.signature, record.content, { maxBytes: maxRecordBytes }).catch(() => null)
+        if (!post || post.id !== record.id) continue
+        if (!await apds.get(post.contentHash)) await apds.make(post.content)
+        if (!await apds.get(post.id)) await apds.add(post.signature)
+        if (!posts.has(post.id)) posts.set(post.id, post)
+      }
+    }
+    await cache.set('local-feed-migrated', true).catch(() => {})
+    changed()
     return apds
   })().catch(error => { startup = undefined; throw error })
   return startup
 }
 
-export async function requestHash(id, { priority = 'high', retry = false, depth = historyDepth } = {}) {
+export async function requestHash(id, { priority = 'high', retry = false, depth = historyDepth, author } = {}) {
   if (!isMessageHash(id) || posts.has(id)) return
   const apds = await startPeerSync()
   const prior = requested.get(id)
   if (!prior || priority === 'high' || (priority === 'normal' && prior.priority === 'low')) {
-    remember(requested, id, { priority, depth })
+    remember(requested, id, { priority, depth, author })
   }
   const raw = await apds.get(id)
   const latest = raw ? null : await apds.getLatest(id)

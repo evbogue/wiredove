@@ -233,10 +233,10 @@ registerNetworkSenders({
   hasWs
 })
 
-export const makeWs = async (pub, { waitForReady = true, catchUp = false, catchUpDelay = 0, primary = false, readOnly = false, waitForInitialPoll = false, beforePoll, acceptBlob } = {}) => {
+export const makeWs = async (pub, { waitForReady = true, catchUp = false, catchUpDelay = 0, primary = false, readOnly = false, waitForInitialPoll = false, beforePoll, acceptBlob, startNow = false } = {}) => {
   if (connections.has(pub)) return waitForReady ? wsReady : undefined
   if (!readOnly && (primary || !primaryRelay)) primaryRelay = pub
-  if (!pollHistory.has(pub)) pollHistory.set(pub, { lastSince: 0, lastPollAt: null })
+  if (!pollHistory.has(pub)) pollHistory.set(pub, { lastSince: startNow ? Date.now() : 0, lastPollAt: null })
   const state = {
     delayMs: 1000, timer: null, socket: null, abort: new AbortController(),
     baseUrl: toHttpBase(pub), catchUp, catchUpDelay, readOnly, acceptBlob, history: pollHistory.get(pub), polling: 'Waiting', pollTimer: null,
