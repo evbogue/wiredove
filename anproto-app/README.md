@@ -60,7 +60,8 @@ APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$demo_state" PORT=8794 \
   WIREDOVE_PUBLIC_SHARE_ORIGIN=http://127.0.0.1:8794 node serve-app-node.js
 ```
 
-Open http://127.0.0.1:8794/ and create a demo identity. Publish a profile and
+Open http://127.0.0.1:8794/. Under **Peers**, disconnect the default relay and
+Trystero before publishing test posts. Create a demo identity, publish a profile and
 a top-level post, then copy the public key from your profile. Stop the app and
 restart it from the same shell, pointing at the same APDS store:
 
@@ -71,7 +72,9 @@ APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$demo_state" PORT=8794 \
 ```
 
 The homepage shows up to 12 recent top-level posts by that author. Open it in
-a separate browser profile to test anonymous reading, then use **Reply** or
+a separate browser profile to test anonymous reading. Disconnect its default
+relay and Trystero at http://127.0.0.1:8794/app#peers before publishing a test
+reply. Then use the homepage’s **Reply** or
 **Follow** to open the corresponding thread or author in the same-origin app.
 Set up or restore a key when prompted, then use the thread's reply composer or
 the author's follow control. Follows are saved per identity on the browser.
