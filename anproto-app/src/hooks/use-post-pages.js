@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 
-const pageSize = 25
-const initialLimit = view => view === 'feed' ? 50 : pageSize
+const pageSize = 20
+const initialLimit = () => pageSize
 
 function subscribeScroll(listener) {
   window.addEventListener('scroll', listener, { passive: true })

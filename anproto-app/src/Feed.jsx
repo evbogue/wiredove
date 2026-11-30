@@ -21,6 +21,7 @@ import { HelpPopover } from './HelpPopover'
 import { MessageAuthorHeader } from './MessageAuthorHeader'
 import { PostBody } from './PostBody'
 import { PostCard } from './PostCard'
+import { VirtualPosts } from './VirtualPosts'
 import { gitCardType, gitRepositoryId } from './git-records'
 import { ProfileEditorPopover } from './ProfileEditorPopover'
 import { AuthorProfile } from './AuthorProfile'
@@ -716,7 +717,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
         </ol>
       )}
       {(!route || searching || (route.kind === 'author' && !blocked(route.id))) &&
-        visiblePage.filter(post => !placedInline.has(post.id)).map(post => renderPost(post))}
+        <VirtualPosts posts={visiblePage.filter(post => !placedInline.has(post.id))} renderPost={renderPost} />}
       {hasMore && (
         <div ref={sentinel} className="flex justify-center">
           <Button variant="outline" onClick={loadMore}>Load more posts</Button>
