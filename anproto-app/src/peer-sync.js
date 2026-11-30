@@ -21,10 +21,11 @@ const requested = new Map()
 const lookupListeners = new Map()
 let startup
 let publishQueued = false
+let initializing = true
 let snapshot = []
 
 function changed() {
-  if (publishQueued) return
+  if (initializing || publishQueued) return
   publishQueued = true
   setTimeout(() => {
     publishQueued = false
@@ -171,16 +172,32 @@ async function received(apds, blob) {
 
 export function startPeerSync() {
   startup ||= (async () => {
+    initializing = true
     const apds = await openIdentity(hostedPreview)
     subscribeRenderer({
       shouldWe() {},
       blob: blob => received(apds, blob).catch(error => console.warn('Peer record processing failed', error)),
     })
-    // Publish local records as they are verified; network discovery is independent.
-    recentReady = true
-    changed()
+    // APDS already persists its opened records in timestamp order. Verify the
+    // local projection before publishing a single initial feed snapshot.
+    const rows = await apds.getOpenedLog() || []
     const hashes = await apds.getHashLog()
+    const retained = new Set(hashes)
+    const indexed = new Set()
+    for (const row of rows) {
+      if (!row || typeof row.hash !== 'string' || !retained.has(row.hash) || typeof row.sig !== 'string') continue
+      const proof = await protocol.open(row.sig).catch(() => null)
+      if (!proof || await an.hash(row.sig) !== row.hash) continue
+      const content = typeof row.text === 'string' ? row.text : await apds.get(proof.contentHash)
+      if (typeof content === 'string') {
+        const post = await accept(apds, row.sig, proof, { cached: { content } })
+        if (post) indexed.add(row.hash)
+      }
+    }
+    // The opened log can lag the hash log after interruption or a recent write.
+    // Read only signatures missing from the opened log to reconcile that gap.
     for (const id of hashes) {
+      if (indexed.has(id)) continue
       const signature = await apds.get(id)
       if (typeof signature !== 'string') continue
       const proof = await protocol.open(signature).catch(() => null)
@@ -214,9 +231,11 @@ export function startPeerSync() {
       }
     }
     await cache.set('local-feed-migrated', true).catch(() => {})
+    initializing = false
+    recentReady = true
     changed()
     return apds
-  })().catch(error => { startup = undefined; throw error })
+  })().catch(error => { initializing = false; startup = undefined; throw error })
   return startup
 }
 
