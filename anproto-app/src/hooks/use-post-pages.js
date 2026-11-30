@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 
 const pageSize = 20
 const initialLimit = () => pageSize
@@ -15,17 +15,25 @@ export function usePostPages(posts, { view, active, localIds }) {
   const [acceptedThrough, setAcceptedThrough] = useState(null)
   const sentinel = useRef(null)
   const limit = limits.get(view) ?? initialLimit(view)
-  const newest = posts.reduce((time, post) => Math.max(time, post.timestamp), 0)
+  const newest = useMemo(() => posts.reduce((time, post) => Math.max(time, post.timestamp), 0), [posts])
   const atTop = useSyncExternalStore(subscribeScroll, isAtTop)
   if (active && view === 'feed' && newest
       && (acceptedThrough === null || (newest > acceptedThrough && atTop))) {
     setAcceptedThrough(newest)
   }
-  const pending = view === 'feed' && acceptedThrough !== null
-    ? posts.filter(post => post.timestamp > acceptedThrough && !localIds.has(post.id))
-    : []
-  const pendingIds = new Set(pending.map(post => post.id))
-  const available = pendingIds.size ? posts.filter(post => !pendingIds.has(post.id)) : posts
+  const { available, pendingCount } = useMemo(() => {
+    const pendingIds = new Set()
+    if (view === 'feed' && acceptedThrough !== null) {
+      for (const post of posts) {
+        if (post.timestamp > acceptedThrough && !localIds.has(post.id)) pendingIds.add(post.id)
+      }
+    }
+    return {
+      available: pendingIds.size ? posts.filter(post => !pendingIds.has(post.id)) : posts,
+      pendingCount: pendingIds.size,
+    }
+  }, [view, acceptedThrough, localIds, posts])
+  const page = useMemo(() => available.slice(0, limit), [available, limit])
   const hasMore = available.length > limit
 
   const loadMore = useCallback(() => {
@@ -54,10 +62,10 @@ export function usePostPages(posts, { view, active, localIds }) {
   }, [active, hasMore, loadMore])
 
   function showNewPosts() {
-    setLimits(previous => new Map(previous).set(view, (previous.get(view) ?? initialLimit(view)) + pending.length))
+    setLimits(previous => new Map(previous).set(view, (previous.get(view) ?? initialLimit(view)) + pendingCount))
     setAcceptedThrough(newest)
     window.scrollTo({ top: 0 })
   }
 
-  return { posts: available.slice(0, limit), pendingCount: pending.length, hasMore, sentinel, loadMore, showNewPosts }
+  return { posts: page, pendingCount, hasMore, sentinel, loadMore, showNewPosts }
 }

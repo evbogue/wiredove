@@ -3,12 +3,14 @@ import { subscribeRenderer } from '../../legacy-wiredove/client/runtime/render-d
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
 import { createBrowserStore } from '../../legacy-wiredove/client/runtime/browser-store.js'
 import { an } from '../../legacy-wiredove/vendor/anproto/an.js'
-import { hostedPreview, openIdentity, protocol, readStoredFeed } from './social'
+import { hostedPreview, isFeedPost, openIdentity, protocol, readStoredFeed } from './social'
 import { fetchLegacyPeerImage, legacyImage, maxLegacyImageBytes } from './peer-media'
 
 const maxRecordBytes = 2 * 1024 * 1024
 const maxPending = 1800
 const historyDepth = 32
+const replaySliceMs = 8
+const initialFeedSize = 20
 const wantedImages = new Map()
 const imageFetches = new Map()
 let recentReady = false
@@ -29,10 +31,30 @@ function changed() {
   publishQueued = true
   setTimeout(() => {
     publishQueued = false
-    snapshot = [...posts.values()].sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id))
-    publishedRecentReady = recentReady
-    listeners.forEach(listener => listener())
+    publishSnapshot()
   }, 250)
+}
+
+function publishSnapshot() {
+  snapshot = [...posts.values()].sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id))
+  publishedRecentReady = recentReady
+  listeners.forEach(listener => listener())
+}
+
+function yieldToPaint() {
+  return new Promise(resolve => {
+    let frame
+    const fallback = setTimeout(() => {
+      cancelAnimationFrame(frame)
+      resolve()
+    }, 100)
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        clearTimeout(fallback)
+        resolve()
+      })
+    })
+  })
 }
 
 export function subscribePeerPosts(listener) {
@@ -106,13 +128,13 @@ function blocked(author) {
   }
 }
 
-async function accept(apds, signature, proof, { cached, retry = false } = {}) {
+async function accept(apds, signature, proof, { cached, verified, retry = false } = {}) {
   if (blocked(proof.author)) return
-  const id = await an.hash(signature)
+  const id = verified?.id ?? await an.hash(signature)
   if (posts.has(id)) return posts.get(id)
   const request = requested.get(id) || requested.get(proof.author)
   if (request?.author && request.author !== proof.author) return
-  const content = cached ? cached.content : await apds.get(proof.contentHash)
+  const content = verified?.content ?? (cached ? cached.content : await apds.get(proof.contentHash))
   if (typeof content !== 'string') {
     const waiting = signaturesByBody.get(proof.contentHash) || new Map()
     if (waiting.size < 16) waiting.set(id, signature)
@@ -126,7 +148,7 @@ async function accept(apds, signature, proof, { cached, retry = false } = {}) {
     queueSend(proof.contentHash, { priority: request?.priority || 'normal', retry })
     return
   }
-  const post = await protocol.verify(signature, content, { maxBytes: maxRecordBytes }).catch(() => null)
+  const post = verified ?? await protocol.verify(signature, content, { maxBytes: maxRecordBytes }).catch(() => null)
   if (!post || !post.parsed || typeof post.parsed !== 'object') return
   completeHashRequest(proof.contentHash)
   completeHashRequest(id)
@@ -137,7 +159,7 @@ async function accept(apds, signature, proof, { cached, retry = false } = {}) {
   if (posts.has(id)) return posts.get(id)
   posts.set(id, post)
   changed()
-  if (!cached) {
+  if (!cached && !verified) {
     await cache.set(id, { signature, content }).catch(() => {})
     const previous = post.parsed.previous
     const depth = request?.depth ?? historyDepth
@@ -170,45 +192,93 @@ async function received(apds, blob) {
   if (proof) await accept(apds, blob, proof)
 }
 
-export function startPeerSync() {
+async function replayRecord(apds, id, signature, content) {
+  if (posts.has(id)) return posts.get(id)
+  if (typeof signature !== 'string' || blocked(signature.slice(0, 44))) return
+  if (typeof content !== 'string') {
+    const proof = await protocol.open(signature).catch(() => null)
+    if (!proof) return
+    content = await apds.get(proof.contentHash)
+  }
+  const post = await protocol.verify(signature, content, { maxBytes: maxRecordBytes }).catch(() => null)
+  if (!post || post.id !== id) return
+  return accept(apds, signature, post, { verified: post })
+}
+
+const allAuthors = () => null
+
+export function startPeerSync(feedAuthors = allAuthors) {
   startup ||= (async () => {
-    initializing = true
+    initializing = !recentReady
     const apds = await openIdentity(hostedPreview)
     subscribeRenderer({
       shouldWe() {},
       blob: blob => received(apds, blob).catch(error => console.warn('Peer record processing failed', error)),
     })
-    // APDS already persists its opened records in timestamp order. Verify the
-    // local projection before publishing a single initial feed snapshot.
-    const rows = await apds.getOpenedLog() || []
-    const hashes = await apds.getHashLog()
+    // APDS appends new rows before its periodic sort. Order a copy by the
+    // stored timestamp and still verify each record before accepting it.
+    const rows = [...(await apds.getOpenedLog() || [])]
+    const hashes = [...await apds.getHashLog()]
     const retained = new Set(hashes)
-    const indexed = new Set()
-    for (const row of rows) {
-      if (!row || typeof row.hash !== 'string' || !retained.has(row.hash) || typeof row.sig !== 'string') continue
-      const proof = await protocol.open(row.sig).catch(() => null)
-      if (!proof || await an.hash(row.sig) !== row.hash) continue
-      const content = typeof row.text === 'string' ? row.text : await apds.get(proof.contentHash)
-      if (typeof content === 'string') {
-        const post = await accept(apds, row.sig, proof, { cached: { content } })
-        if (post) indexed.add(row.hash)
-      }
+    rows.sort((a, b) => Number(b?.ts || 0) - Number(a?.ts || 0)
+      || String(a?.hash || '').localeCompare(String(b?.hash || '')))
+    const counted = new Set()
+    const countsByAuthor = new Map()
+    let eligible = 0
+    let authors = feedAuthors()
+    let deadline = performance.now() + replaySliceMs
+
+    function needsYield() {
+      return performance.now() >= deadline
     }
-    // The opened log can lag the hash log after interruption or a recent write.
-    // Read only signatures missing from the opened log to reconcile that gap.
+
+    async function yieldReplay() {
+      await new Promise(resolve => setTimeout(resolve, 0))
+      deadline = performance.now() + replaySliceMs
+    }
+
+    async function showFirstPage() {
+      if (recentReady) return
+      initializing = false
+      recentReady = true
+      publishSnapshot()
+      await yieldToPaint()
+      deadline = performance.now() + replaySliceMs
+    }
+
+    for (const row of rows) {
+      if (typeof row?.hash === 'string' && retained.has(row.hash)) {
+        const post = await replayRecord(apds, row.hash, row.sig, row.text)
+        if (!recentReady && post && !counted.has(post.id) && !post.parsed.edit && isFeedPost(post.parsed)) {
+          counted.add(post.id)
+          countsByAuthor.set(post.author, (countsByAuthor.get(post.author) || 0) + 1)
+          const selected = feedAuthors()
+          if (selected !== authors) {
+            authors = selected
+            eligible = authors ? 0 : counted.size
+            if (authors) for (const author of authors) eligible += countsByAuthor.get(author) || 0
+          } else if (!authors || authors.has(post.author)) {
+            eligible++
+          }
+          if (eligible >= initialFeedSize) await showFirstPage()
+        }
+      }
+      if (needsYield()) await yieldReplay()
+    }
+    // A short or empty opened log can still be reconciled from the hash log.
+    await showFirstPage()
+    counted.clear()
+    countsByAuthor.clear()
+
     for (const id of hashes) {
-      if (indexed.has(id)) continue
-      const signature = await apds.get(id)
-      if (typeof signature !== 'string') continue
-      const proof = await protocol.open(signature).catch(() => null)
-      if (!proof || await an.hash(signature) !== id) continue
-      const content = await apds.get(proof.contentHash)
-      if (typeof content === 'string') await accept(apds, signature, proof, { cached: { content } })
+      if (!posts.has(id)) await replayRecord(apds, id, await apds.get(id))
+      if (needsYield()) await yieldReplay()
     }
     // Older app versions stored verified peer records in a separate cache.
     const migrated = await cache.get('local-feed-migrated').catch(() => false)
     const records = migrated ? [] : await cache.entries().catch(() => [])
     for (const [, record] of records) {
+      if (needsYield()) await yieldReplay()
       if (!record || typeof record !== 'object') continue
       const proof = await protocol.open(record.signature).catch(() => null)
       if (proof) {
@@ -223,6 +293,7 @@ export function startPeerSync() {
     if (!migrated) for (const browsing of [false, true]) {
       const snapshot = await readStoredFeed(browsing).catch(() => null)
       for (const record of snapshot?.posts || []) {
+        if (needsYield()) await yieldReplay()
         const post = await protocol.verify(record.signature, record.content, { maxBytes: maxRecordBytes }).catch(() => null)
         if (!post || post.id !== record.id) continue
         if (!await apds.get(post.contentHash)) await apds.make(post.content)
@@ -230,9 +301,7 @@ export function startPeerSync() {
         if (!posts.has(post.id)) posts.set(post.id, post)
       }
     }
-    await cache.set('local-feed-migrated', true).catch(() => {})
-    initializing = false
-    recentReady = true
+    if (!migrated) await cache.set('local-feed-migrated', true).catch(() => {})
     changed()
     return apds
   })().catch(error => { initializing = false; startup = undefined; throw error })
@@ -283,7 +352,7 @@ export function subscribePeerRequest(id, listener) {
 
 export async function resolvePeerImage(id, { retry } = {}) {
   if (!isMessageHash(id)) return null
-  const apds = await startPeerSync()
+  const apds = await openIdentity(hostedPreview)
   const value = await apds.get(id)
   if (typeof value === 'string' && legacyImage.test(value)
       && await an.hash(value) === id) return value

@@ -1,6 +1,6 @@
 import { useFollows } from './hooks/use-follows'
 import { ChoosePeople, FollowButton } from './Following'
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { flushSync } from 'react-dom'
 import { ArrowLeft, KeyRound, MessagesSquare, Trash2, X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -44,6 +44,45 @@ function ComposerAction({ label, icon: Icon, ...props }) {
       <TooltipContent>{label}</TooltipContent>
     </Tooltip>
   )
+}
+
+const emptyPosts = []
+const emptyThread = { rows: [], path: new Set() }
+
+function usePageablePosts({ searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts }) {
+  return useMemo(() => {
+    if (searching) return posts.filter(post => {
+      const latest = edits.get(post.id)?.[0] || post
+      return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
+    })
+    if (!routeKind && recentReady) {
+      return posts.filter(post => !blocked(post.author) && (!following || follows.has(post.author)))
+    }
+    return routeKind === 'author' && !authorBlocked ? authorPosts : emptyPosts
+  }, [searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts])
+}
+
+function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId }) {
+  return useMemo(() => {
+    const visiblePosts = target ? threadRows.map(row => row.post) : visiblePage
+    const visibleIds = new Set(visiblePosts.filter(post => post && !blocked(post.author)).map(post => post.id))
+    const threadIds = target ? new Set(visiblePosts.map(post => post.id)) : null
+    const placedInline = new Set()
+    const repliesByParent = new Map()
+    for (const reply of sentReplies) {
+      if (searching || (!routeKind && following)) break
+      const parentId = replyParentId(reply)
+      if (!visibleIds.has(parentId) || blocked(reply.author)
+          || (target && (visibleIds.has(reply.id) || threadIds.has(parentId)))) continue
+      const replies = repliesByParent.get(parentId) || []
+      replies.push(byId.get(reply.id))
+      repliesByParent.set(parentId, replies)
+      placedInline.add(reply.id)
+      visibleIds.add(reply.id)
+    }
+    const virtualPage = placedInline.size ? visiblePage.filter(post => !placedInline.has(post.id)) : visiblePage
+    return { virtualPage, visibleIds, repliesByParent }
+  }, [target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId])
 }
 
 export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameChange, identity, onIdentityChange, onOwnProfileChange, draft, setDraft, composer, profileSetup, onChooseKey, composerOpen, setComposerOpen, composeTrigger }) {
@@ -91,13 +130,19 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const [lookup, setLookup] = useState(null)
   const [online, setOnline] = useState(false)
 
+  const firstPageAuthors = useRef(null)
+  useLayoutEffect(() => {
+    firstPageAuthors.current = following && !hash && follows.size ? follows : null
+  }, [following, follows, hash])
+
   useEffect(() => {
-    void startPeerSync().catch(() => {})
+    void startPeerSync(() => firstPageAuthors.current).catch(() => {})
     const update = ({ wsReady, gossipReady }) => setOnline(wsReady || gossipReady)
     update(getQueueStatusSnapshot())
     return subscribeQueueStatus(update)
   }, [])
-  const moderation = JSON.parse(policy)
+  const moderation = useMemo(() => JSON.parse(policy), [policy])
+  const blocked = useCallback(author => moderation.blocked?.includes(author), [moderation])
   const messages = useMemo(() => {
     const byId = new Map(feed.posts.map(post => [post.id, post]))
     for (const post of gitPosts) byId.set(post.id, post)
@@ -134,10 +179,10 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const { rows: threadRows, path: threadPath, boundaryId } = target
     ? collectThread(target, messages.byId, expandedBranches, visibleReplies,
       post => blocked(post.author) || moderation.muted?.includes(post.author) || moderation.hidden?.includes(post.id))
-    : { rows: [], path: new Set() }
+    : emptyThread
   const boundary = messages.byId.get(boundaryId)
   const threadIds = new Set(threadRows.map(row => row.post.id))
-  const authorPosts = route?.kind === 'author' ? (messages.byAuthor.get(route.id) || []) : []
+  const authorPosts = route?.kind === 'author' ? messages.byAuthor.get(route.id) ?? emptyPosts : emptyPosts
   const profile = route?.kind === 'author' ? profiles.get(route.id) : null
   const profileName = profile?.name?.value || (route?.id === identity && name.trim()) ||
     (authorPosts[0] ? authorName(authorPosts[0]) : route?.id?.slice(0, 12))
@@ -173,29 +218,18 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
   const searching = route?.kind === 'search'
   const needle = searching ? route.query.toUpperCase() : ''
   const pagedView = searching ? hash : !route ? (following ? 'following:' + identity : 'feed') : route.kind === 'author' ? 'author:' + route.id : null
-  const pageablePosts = searching ? messages.posts.filter(post => {
-    const latest = messages.edits.get(post.id)?.[0] || post
-    return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
-  }) : !route ? (recentReady ? messages.posts.filter(post => !blocked(post.author) && (!following || follows.has(post.author))) : [])
-    : route.kind === 'author' && !blocked(route.id) ? authorPosts : []
-  const localIds = new Set([...sentReplies.map(post => post.id), localPost?.id])
+  const routeKind = route?.kind
+  const authorBlocked = routeKind === 'author' && blocked(route.id)
+  const { posts, edits, byId } = messages
+  const pageablePosts = usePageablePosts({
+    searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts,
+  })
+  const localIds = useMemo(() => new Set([...sentReplies.map(post => post.id), localPost?.id]), [sentReplies, localPost])
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
     usePostPages(pageablePosts, { view: pagedView, active, localIds })
-  const visiblePosts = target ? threadRows.map(row => row.post) : visiblePage
-  const visibleIds = new Set(visiblePosts.filter(post => post && !blocked(post.author)).map(post => post.id))
-  const placedInline = new Set()
-  const repliesByParent = new Map()
-  for (const reply of sentReplies) {
-    if (searching || (!route && following)) break
-    const parentId = replyParentId(reply)
-    if (!visibleIds.has(parentId) || blocked(reply.author)
-        || (target && (visibleIds.has(reply.id) || threadIds.has(parentId)))) continue
-    const replies = repliesByParent.get(parentId) || []
-    replies.push(messages.byId.get(reply.id))
-    repliesByParent.set(parentId, replies)
-    placedInline.add(reply.id)
-    visibleIds.add(reply.id)
-  }
+  const { virtualPage, visibleIds, repliesByParent } = useVirtualPage({
+    target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId,
+  })
   const statusTarget = pending?.postId || notice?.postId
   const inlineStatus = statusTarget && visibleIds.has(statusTarget)
 
@@ -269,10 +303,6 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
     if (values.has(key)) values.delete(key)
     else values.add(key)
     setPolicy(JSON.stringify({ ...moderation, [kind]: [...values] }))
-  }
-
-  function blocked(author) {
-    return moderation.blocked?.includes(author)
   }
 
   function visibleReplies(post) {
@@ -717,7 +747,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
         </ol>
       )}
       {(!route || searching || (route.kind === 'author' && !blocked(route.id))) &&
-        <VirtualPosts posts={visiblePage.filter(post => !placedInline.has(post.id))} renderPost={renderPost} />}
+        <VirtualPosts posts={virtualPage} renderPost={renderPost} />}
       {hasMore && (
         <div ref={sentinel} className="flex justify-center">
           <Button variant="outline" onClick={loadMore}>Load more posts</Button>

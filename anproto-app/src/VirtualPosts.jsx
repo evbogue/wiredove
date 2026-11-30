@@ -3,6 +3,16 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 const estimatedHeight = 280
 const overscan = 1200
 
+function firstOffsetAtOrAfter(offsets, target, start = 0) {
+  let end = offsets.length
+  while (start < end) {
+    const middle = start + Math.floor((end - start) / 2)
+    if (offsets[middle] < target) start = middle + 1
+    else end = middle
+  }
+  return start
+}
+
 function MeasuredPost({ post, renderPost, observer }) {
   const node = useRef(null)
   useLayoutEffect(() => {
@@ -41,7 +51,7 @@ export function VirtualPosts({ posts, renderPost }) {
     return () => { window.removeEventListener('scroll', update); window.removeEventListener('resize', update); if (frame) cancelAnimationFrame(frame) }
   }, [measureViewport])
 
-  useLayoutEffect(() => { measureViewport() }, [posts, measureViewport])
+  useLayoutEffect(() => { measureViewport() }, [posts, renderPost, measureViewport])
 
   useLayoutEffect(() => {
     if (typeof ResizeObserver === 'undefined') return
@@ -60,21 +70,23 @@ export function VirtualPosts({ posts, renderPost }) {
     return () => { observer.current?.disconnect(); observer.current = null }
   }, [])
 
-  const layout = useMemo(() => {
+  const offsets = useMemo(() => {
     let total = 0
-    const offsets = []
-    for (const post of posts) { offsets.push(total); total += heights.get(post.id) || estimatedHeight }
-    return { offsets, total }
+    const boundaries = [total]
+    for (const post of posts) {
+      total += heights.get(post.id) || estimatedHeight
+      boundaries.push(total)
+    }
+    return boundaries
   }, [posts, heights])
 
   const startAt = Math.max(0, viewport.top - overscan)
   const endAt = viewport.top + viewport.height + overscan
-  let start = 0
-  while (start < posts.length && layout.offsets[start] + (heights.get(posts[start].id) || estimatedHeight) < startAt) start++
-  let end = start
-  while (end < posts.length && layout.offsets[end] < endAt) end++
-  const before = layout.offsets[start] ?? layout.total
-  const after = layout.total - (layout.offsets[end] ?? layout.total)
+  // Search row ends for the first visible row and row starts for the exclusive end.
+  const start = firstOffsetAtOrAfter(offsets, startAt, 1) - 1
+  const end = Math.min(posts.length, firstOffsetAtOrAfter(offsets, endAt, start))
+  const before = offsets[start]
+  const after = offsets[posts.length] - offsets[end]
 
   return <div ref={root}>
     {before > 0 && <div aria-hidden="true" style={{ height: before }} />}
