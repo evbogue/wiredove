@@ -12,7 +12,13 @@ import { mediaMime } from '../../legacy-wiredove/client/ui/hash-media.js'
 import { gitHref } from './git-route.js'
 
 let legacyStore
-const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, rootMargin: '0px' }
+const imageLoadMargin = '300px 0px'
+const mediaOptions = {
+  store: previewMediaStore,
+  fetchImpl: fetchPeerMedia,
+  rootMargin: '0px',
+  imageObserverOptions: { rootMargin: imageLoadMargin, scrollMargin: imageLoadMargin },
+}
 
 function resolvePostLink(href) {
   const commit = /^#workspace\/git\/([A-Za-z0-9_-]{43})\/commit\?rev=([a-f0-9]{40})$/.exec(href)
