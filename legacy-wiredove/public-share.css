@@ -55,3 +55,5 @@ h1 { font-size: 1.125rem; }
 .body img { display: block; max-width: 100%; height: auto; border-radius: 0.5rem; }
 .body .playback audio { display: block; width: 100%; max-width: 24rem; }
 .body .playback video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 0.5rem; }
+.site-actions { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; margin-top: 0.75rem; }
+.site-actions a { color: inherit; text-underline-offset: 0.15em; overflow-wrap: anywhere; }

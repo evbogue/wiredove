@@ -137,7 +137,7 @@ export function createWorkspaceGitGateway(value) {
 }
 
 // Both listeners use this exact route graph and on-disk formats.
-export async function createWiredoveHandler({ env = processEnv, root = cwd(), notificationsOptions = {} } = {}) {
+export async function createWiredoveHandler({ env = processEnv, root = cwd(), notificationsOptions = {}, siteFeedAuthor } = {}) {
   const application = createApdsRecordStore({ origin: env.APDS_ORIGIN, onSaved })
   const workspaceGit = createWorkspaceGitGateway(env.WORKSPACE_GIT_UPSTREAM)
   root = await fs.realpath(root)
@@ -169,7 +169,7 @@ export async function createWiredoveHandler({ env = processEnv, root = cwd(), no
     quotaBytes: Number(env.MEDIA_QUOTA_BYTES || 1024 * 1024 * 1024),
     legacyUpstream: env.LEGACY_BLOB_UPSTREAM })
   const publicShare = await createPublicShare({ origin: env.WIREDOVE_PUBLIC_SHARE_ORIGIN,
-    appOrigin: env.WIREDOVE_PUBLIC_SHARE_APP_ORIGIN,
+    appOrigin: env.WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, siteFeedAuthor,
     dataDir: resolve(dataDir, 'public-share'),
     readRecords: application.readRecords, readMedia: media.handleRequest })
   await fs.mkdir(blobDir, { recursive: true })

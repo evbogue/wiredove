@@ -9,7 +9,7 @@ const project = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(project, 'anproto-app/dist')
 const {
   DATA_DIR, HOST = '127.0.0.1', PORT = '8793', SITE_TITLE, APDS_RELAY_URL, APDS_ALTERNATE_RELAY_URL, APDS_BROWSER_DATABASE,
-  VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN,
+  VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, SITE_FEED_AUTHOR,
 } = process.env
 
 if (!DATA_DIR) throw new Error('Set DATA_DIR to a dedicated ANProto App state directory')
@@ -34,6 +34,7 @@ const siteMetadata = [
 if (siteMetadata) shell = shell.replace('</head>', () => siteMetadata + '\n</head>')
 const backend = await createWiredoveHandler({
   root,
+  siteFeedAuthor: SITE_FEED_AUTHOR,
   env: { ...process.env, DATA_DIR: resolve(DATA_DIR), VAPID_CONFIG_PATH: VAPID_CONFIG_PATH ? resolve(VAPID_CONFIG_PATH) : resolve(DATA_DIR, 'vapid.json') },
 })
 const shareAssets = createStaticHandler({ root: resolve(project, 'legacy-wiredove') })
@@ -52,7 +53,10 @@ if ((sourceRepo || sourceGateway) && (!sourceGateway || !/^[A-Za-z0-9_-]{43}$/.t
 const server = createNodeServer(async request => {
   const { pathname, search } = new URL(request.url)
   const read = request.method === 'GET' || request.method === 'HEAD'
-  if (read && (pathname === '/' || pathname === '/index.html')) {
+  if (read && SITE_FEED_AUTHOR && (pathname === '/' || pathname === '/index.html')) {
+    return backend(request)
+  }
+  if (read && (pathname === '/' || pathname === '/index.html' || (SITE_FEED_AUTHOR && pathname === '/app'))) {
     return new Response(request.method === 'HEAD' ? null : shell, { headers: {
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
     } })

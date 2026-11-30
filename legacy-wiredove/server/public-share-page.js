@@ -59,7 +59,7 @@ function markdownHTML(blocks, webID, imagePaths) {
   }).join('')
 }
 
-function card(post, webID, imagePaths, appHref, playbackPaths, avatarPath) {
+function card(post, webID, imagePaths, appHref, playbackPaths, avatarPath, sitePage) {
   const author = nameOf(post)
   const initials = Array.from(author).slice(0, 2).join('').toUpperCase()
   const date = new Date(post.timestamp)
@@ -78,16 +78,16 @@ function card(post, webID, imagePaths, appHref, playbackPaths, avatarPath) {
   return `<article class="card"><header class="card-header">
     <a class="avatar" href="/${webID(post.author)}" aria-label="${escape(author)}">${avatar}</a>
     <div><a class="author" href="/${webID(post.author)}">${escape(author)}</a>
-    <a class="date" href="${escape(appHref(post.id))}"><time datetime="${date.toISOString()}" title="${date.toISOString()}">${human(post.timestamp)}</time></a></div>
-  </header><div class="body">${markdownHTML(parseMessageBody(body), webID, imagePaths)}${player}</div></article>`
+    <a class="date" href="${escape(sitePage ? '/' + webID(post.id) : appHref(post.id))}"><time datetime="${date.toISOString()}" title="${date.toISOString()}">${human(post.timestamp)}</time></a></div>
+  </header><div class="body">${markdownHTML(parseMessageBody(body), webID, imagePaths)}${player}</div>${sitePage ? `<footer class="site-actions"><a href="/app?interact=reply#${escape(post.id)}">Reply</a></footer>` : ''}</article>`
 }
 
-export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar }) {
+export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, homepage, sitePage, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar }) {
   const name = nameOf(post || profile)
-  const title = clip(name, 100) + ' on Wiredove'
+  const title = clip(name, 100) + (homepage ? '' : ' on Wiredove')
   const parsed = (post || profile).parsed
-  const body = isAndFSPlayableMedia(parsed) ? attachmentDisplayBody(parsed) : parsed.body
-  const description = clip(textFrom(parseMessageBody(body)), 200) || title
+  const body = homepage ? parsed.bio : isAndFSPlayableMedia(parsed) ? attachmentDisplayBody(parsed) : parsed.body
+  const description = clip(textFrom(parseMessageBody(body || '')), 200) || title
   const image = canonicalOrigin + (previewImage?.path || '/wiredove-share-bird.png')
   const imageAlt = altText(previewImage?.alt) || 'Wiredove'
   const avatarFor = item => avatarPaths?.get(item.id)
@@ -107,9 +107,12 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 <header class="bar"><div><span class="bar-brand" role="img" aria-label="Wiredove">${bird}</span>
 <a class="button" href="${escape(appHref(id))}" aria-label="App" title="App">${appIcon}</a></div></header>
 <main>
-${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths, avatarFor(parent)) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths, avatarFor(post))}`
-      : `<section class="card profile"><header class="card-header"><a class="avatar" href="/${webID(profile.author)}" aria-label="${escape(name)}">${profileAvatarImage}</a><div><h1>${escape(name)}</h1><p class="key">${escape(id)}</p></div></header>
+${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths, avatarFor(parent)) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths, avatarFor(post), sitePage)}`
+      : `<section class="card profile"><header class="card-header"><a class="avatar" href="/${webID(profile.author)}" aria-label="${escape(name)}">${profileAvatarImage}</a><div><h1>${escape(name)}</h1>${homepage ? '' : `<p class="key">${escape(id)}</p>`}</div></header>
       ${typeof profile.parsed.bio === 'string' ? '<div class="body">' + markdownHTML(parseMessageBody(profile.parsed.bio), webID, imagePaths) + '</div>' : ''}
-      </section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item))).join('')}`}
+      ${homepage ? `<footer class="site-actions">${(profile.parsed.links || []).map(({ url, label }) =>
+        `<a href="${escape(url)}">${escape(label)}</a>`).join(' ')}
+        <a href="/app?interact=follow#${escape(id)}">Follow</a></footer>` : ''}
+      </section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item), sitePage)).join('')}`}
 </main></body></html>`
 }

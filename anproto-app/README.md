@@ -45,3 +45,35 @@ Open http://localhost:5173/. The app proxies API requests to `http://127.0.0.1:8
 Run `npm --prefix anproto-app run build` with the same feed settings to bundle the app and `npm --prefix anproto-app run preview` to serve that bundle with the same API proxy.
 
 For a standalone build with its own API and storage, see the [ANProto App runtime](../docs/RUNTIME_OPERATIONS.md#anproto-app-runtime). Existing environment variable names remain supported.
+
+
+## Preview an author homepage
+
+Use a disposable local APDS store and a new app state directory. With APDS
+listening on port 9000, run from the Wiredove checkout:
+
+```sh
+npm --prefix anproto-app ci
+npm --prefix anproto-app run build
+demo_state="$(mktemp -d)"
+APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$demo_state" PORT=8794 \
+  WIREDOVE_PUBLIC_SHARE_ORIGIN=http://127.0.0.1:8794 node serve-app-node.js
+```
+
+Open http://127.0.0.1:8794/ and create a demo identity. Publish a profile and
+a top-level post, then copy the public key from your profile. Stop the app and
+restart it from the same shell, pointing at the same APDS store:
+
+```sh
+APDS_ORIGIN=http://127.0.0.1:9000 DATA_DIR="$demo_state" PORT=8794 \
+  WIREDOVE_PUBLIC_SHARE_ORIGIN=http://127.0.0.1:8794 \
+  SITE_FEED_AUTHOR='<demo public key>' node serve-app-node.js
+```
+
+The homepage shows up to 12 recent top-level posts by that author. Open it in
+a separate browser profile to test anonymous reading, then use **Reply** or
+**Follow** to open the corresponding thread or author in the same-origin app.
+Set up or restore a key when prompted, then use the thread's reply composer or
+the author's follow control. Follows are saved per identity on the browser.
+Use a seeded local APDS replica and substitute your public key to preview your
+real feed. Disable the homepage by leaving `SITE_FEED_AUTHOR` unset.
