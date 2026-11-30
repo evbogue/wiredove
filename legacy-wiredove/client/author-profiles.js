@@ -1,4 +1,4 @@
-import { normalizeProfileLinks } from '../../legacy-wiredove/client/profile-links.js'
+import { normalizeProfileLinks } from './profile-links.js'
 
 export function mergeAuthorProfile(profiles, { author, id, timestamp, parsed }) {
   if (!parsed || parsed.edit || parsed.reply || parsed.replyHash || parsed.replyto || parsed.replyTo
