@@ -41,6 +41,10 @@ const shareAssets = createStaticHandler({ root: resolve(project, 'legacy-wiredov
 const shareAssetPaths = new Set([
   '/public-share.css', '/wiredove-share-bird.png',
   '/client/ui/share-palette.css', '/vendor/source-sans-3/source-sans-3-latin-wght-normal.woff2',
+  '/client/ui/share-gallery.js', '/client/ui/image-gallery.js', '/client/ui/image-popover.js',
+  '/client/ui/image-source.js', '/client/ui/styles.js', '/client/ui/image-gallery.css',
+  '/client/andfs.js', '/vendor/andfs/andfs.js', '/vendor/andfs/stores.js',
+  '/vendor/material-symbols/outlined-v382.ttf',
 ])
 const apiPaths = new Set(['/api/application', '/api/media', '/api/share'])
 const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])

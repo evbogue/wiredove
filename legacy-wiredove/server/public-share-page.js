@@ -32,10 +32,10 @@ function textFrom(blocks) {
 
 function markdownHTML(blocks, webID, imagePaths) {
   return blocks.map(block => {
-    if (block.images) return block.images.map(image => {
+    if (block.images) return '<div data-share-gallery>' + block.images.map(image => {
       const path = imagePaths.get(image.src)
       return path ? '<img src="' + escape(path) + '" alt="' + escape(altText(image.alt)) + '" loading="lazy">' : escape(altText(image.alt))
-    }).join(' ')
+    }).join(' ') + '</div>'
     if (block.tag === 'hr') return '<hr>'
     if (block.code !== undefined) return '<pre><code>' + escape(block.code) + '</code></pre>'
     const inline = (block.units || []).map(unit => {
@@ -104,6 +104,7 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <meta property="og:url" content="${escape(canonical)}"><meta property="og:image" content="${image}">
 <meta property="og:image:alt" content="${escape(imageAlt)}"><meta name="twitter:card" content="${previewImage ? 'summary_large_image' : 'summary'}">
+<link rel="stylesheet" href="/client/ui/image-gallery.css"><script type="module" src="/client/ui/share-gallery.js"></script>
 </head><body>
 <header class="bar"><div><span class="bar-brand" role="img" aria-label="Wiredove">${bird}</span>
 <a class="button" href="${escape(appHref(id))}" aria-label="App" title="App">${appIcon}</a></div></header>
