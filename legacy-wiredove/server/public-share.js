@@ -44,7 +44,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
   const profiles = new Map()
   const edits = new Map()
   const authors = new Map()
-  const homepageProfiles = new Map()
+  const authorProfiles = new Map()
   let cursor = 0
   let loadedAt = -Infinity
   let refreshing
@@ -77,7 +77,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
           const post = await protocols.verify(record.signature, record.content, { maxBytes: 2 * 1024 * 1024 }).catch(() => null)
           if (!post || (record.id && post.id !== record.id) || String(post.parsed?.type || '').startsWith('git-')) continue
           const author = webID(post.author)
-          if (author === homepageAuthor) mergeAuthorProfile(homepageProfiles, post)
+          mergeAuthorProfile(authorProfiles, post)
           const current = profiles.get(author)
           if (!current || post.timestamp > current.timestamp) profiles.set(author, post)
           if ((typeof post.parsed?.body !== 'string' || !post.parsed.body.trim()) && !isAndFSPlayableMedia(post.parsed)) continue
@@ -207,11 +207,11 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
       if (!posts.has(id) && !profiles.has(id)) return new Response('Public feed unavailable', { status: 503 })
     }
     const post = homepage ? null : posts.get(id)
-    const profile = homepage && profiles.has(id) ? {
+    const profile = !post && profiles.has(id) ? {
       author: signedID(id),
-      parsed: Object.fromEntries(Object.entries(homepageProfiles.get(signedID(id)) || {})
+      parsed: Object.fromEntries(Object.entries(authorProfiles.get(signedID(id)) || {})
         .filter(([field]) => field !== 'photoState').map(([field, entry]) => [field, entry.value])),
-    } : profiles.get(id)
+    } : null
     if (!post && !profile) return new Response('Public item not found', { status: 404 })
     if (issue) {
       const alias = await reserve(id)

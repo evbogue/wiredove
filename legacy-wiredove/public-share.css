@@ -52,6 +52,23 @@ h1 { font-size: 1.125rem; }
 .body blockquote { border-inline-start: 2px solid var(--border); padding-inline-start: 0.75rem; }
 .body :is(th, td) { border: 1px solid var(--border); padding: 0.25rem 0.5rem; }
 .profile .body { margin-top: 0.5rem; }
+.profile { padding: 1.5rem; }
+.profile-header { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 1rem; }
+.profile-avatar, .profile-avatar img { width: 4rem; height: 4rem; }
+.profile-avatar { flex-basis: 4rem; font-size: 1.25rem; }
+.profile-heading { min-width: 0; flex: 1 1 8rem; }
+.profile h1 { font-size: 1.5rem; line-height: 1.2; overflow-wrap: anywhere; }
+.profile .key { display: block; margin-top: .25rem; font-size: .75rem; }
+.profile .body { margin-top: 1rem; }
+.profile-follow, .join-button { display: inline-flex; align-items: center; justify-content: center; gap: .5rem; padding: .5rem .875rem; border-radius: .5rem; background: var(--button); color: var(--button-text); font-weight: 600; text-decoration: none; }
+.profile-links { display: flex; flex-wrap: wrap; gap: .5rem; list-style: none; margin: 1rem 0 0; padding: 0; }
+.profile-links a { display: inline-block; max-width: 100%; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: .5rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
+.profile-links a:hover, .profile-follow:hover, .join-button:hover { opacity: .8; }
+.join-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; }
+.join-card h2 { margin: 0 0 .25rem; font-size: 1rem; }
+.join-card p { color: var(--muted-foreground); }
+.profile a:focus-visible, .join-card a:focus-visible { outline: 3px solid #796afd; outline-offset: 3px; }
+@media (min-width: 40rem) { .profile-avatar, .profile-avatar img { width: 5rem; height: 5rem; } .profile-avatar { flex-basis: 5rem; } }
 .body img { display: block; max-width: 100%; height: auto; border-radius: 0.5rem; }
 .body .playback audio { display: block; width: 100%; max-width: 24rem; }
 .body .playback video { display: block; width: 100%; max-height: 70vh; background: #000; border-radius: 0.5rem; }

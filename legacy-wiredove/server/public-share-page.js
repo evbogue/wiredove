@@ -95,6 +95,8 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
   const profileAvatarImage = profileAvatar
     ? `<img src="${escape(profileAvatar)}" alt="" loading="lazy">`
     : escape(Array.from(name).slice(0, 2).join('').toUpperCase())
+  const followHref = homepage ? '/app?interact=follow#' + id : appHref(id)
+  const shortKey = id.slice(0, 8) + '…' + id.slice(-5)
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
@@ -110,11 +112,10 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 <a class="button" href="${escape(appHref(id))}" aria-label="App" title="App">${appIcon}</a></div></header>
 <main>
 ${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths, avatarFor(parent)) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths, avatarFor(post), sitePage)}`
-      : `<section class="card profile"><header class="card-header"><a class="avatar" href="/${webID(profile.author)}" aria-label="${escape(name)}">${profileAvatarImage}</a><div><h1>${escape(name)}</h1>${homepage ? '' : `<p class="key">${escape(id)}</p>`}</div></header>
+      : `<section class="card profile"><header class="profile-header"><a class="avatar profile-avatar" href="/${webID(profile.author)}" aria-label="${escape(name)}">${profileAvatarImage}</a><div class="profile-heading"><h1>${escape(name)}</h1><code class="key" title="${escape(id)}">${escape(shortKey)}</code></div><a class="profile-follow" href="${escape(followHref)}">Follow</a></header>
       ${typeof profile.parsed.bio === 'string' ? '<div class="body">' + markdownHTML(parseMessageBody(profile.parsed.bio), webID, imagePaths) + '</div>' : ''}
-      ${homepage ? `<footer class="site-actions">${(profile.parsed.links || []).map(({ url, label }) =>
-        `<a href="${escape(url)}">${escape(label)}</a>`).join(' ')}
-        <a href="/app?interact=follow#${escape(id)}">Follow</a></footer>` : ''}
-      </section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item), sitePage)).join('')}`}
+      ${(profile.parsed.links || []).length ? `<ul class="profile-links" aria-label="Profile links">${profile.parsed.links.map(({ url, label }) =>
+        `<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)} ↗</a></li>`).join('')}</ul>` : ''}
+      </section><section class="card join-card"><div><h2>Join the conversation</h2><p>Follow ${escape(name)}, reply to posts, and share your own in the app.</p></div><a class="join-button" href="${escape(followHref)}">Open the app <span aria-hidden="true">→</span></a></section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item), sitePage)).join('')}`}
 </main></body></html>`
 }
