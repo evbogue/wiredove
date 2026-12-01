@@ -29,6 +29,7 @@ const siteMetadata = [
   ['apds-relay', APDS_RELAY_URL], ['apds-alternate-relay', APDS_ALTERNATE_RELAY_URL],
   ['apds-browser-database', APDS_BROWSER_DATABASE],
   ['public-share-origin', WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
+  ['author-homepage', SITE_FEED_AUTHOR ? '1' : ''],
 ].filter(([, value]) => value).map(([name, value]) =>
   '<meta name="' + name + '" content="' + escapeHtml(value) + '">').join('\n')
 if (siteMetadata) shell = shell.replace('</head>', () => siteMetadata + '\n</head>')
@@ -61,12 +62,16 @@ if ((sourceRepo || sourceGateway) && (!sourceGateway || !/^[A-Za-z0-9_-]{43}$/.t
 const server = createNodeServer(async request => {
   const { pathname, search } = new URL(request.url)
   const read = request.method === 'GET' || request.method === 'HEAD'
-  if (read && SITE_FEED_AUTHOR && (pathname === '/' || pathname === '/index.html')) {
-    return backend(request)
+  const returning = (request.headers.get('cookie') || '').split(';').some(part => part.trim() === 'anproto-app=1')
+  if (read && SITE_FEED_AUTHOR && (pathname === '/' || pathname === '/index.html') && !returning) {
+    const response = await backend(request)
+    response.headers.set('Cache-Control', 'private, no-store')
+    response.headers.set('Vary', 'Cookie')
+    return response
   }
   if (read && (pathname === '/' || pathname === '/index.html' || (SITE_FEED_AUTHOR && pathname === '/app'))) {
     return new Response(request.method === 'HEAD' ? null : shell, { headers: {
-      'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache',
+      'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'vary': 'Cookie',
     } })
   }
   if (sourceGateway) {

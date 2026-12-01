@@ -24,4 +24,7 @@ async function hasIdentity(name) {
 }
 
 const database = document.querySelector('meta[name="apds-browser-database"]')?.content
-if (database && await hasIdentity(database)) location.replace('/app?home=1' + location.hash)
+if (database && await hasIdentity(database)) {
+  document.cookie = 'anproto-app=1; Path=/; Max-Age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : '')
+  if (document.cookie.split(';').some(part => part.trim() === 'anproto-app=1')) location.reload()
+}

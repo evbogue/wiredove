@@ -104,7 +104,7 @@ export default function App() {
   const [identity, setIdentity] = useState(undefined)
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
-  const [siteApp] = useState(() => location.pathname === '/app')
+  const [siteApp] = useState(() => location.pathname === '/app' || document.querySelector('meta[name="author-homepage"]')?.content === '1')
   const interaction = siteApp && new URLSearchParams(location.search).get('interact')
   useEffect(() => {
     if (siteApp && location.pathname === '/app' && (identity || new URLSearchParams(location.search).get('home') === '1')) {
@@ -126,6 +126,12 @@ export default function App() {
       .catch(() => { if (active) setIdentityError(true) })
     return () => { active = false }
   }, [])
+  useEffect(() => {
+    if (!siteApp || identity === undefined) return
+    const secure = location.protocol === 'https:' ? '; Secure' : ''
+    document.cookie = 'anproto-app=' + (identity ? '1; Max-Age=31536000' : '; Max-Age=0') + '; Path=/; SameSite=Lax' + secure
+    if (!identity && location.pathname === '/') location.reload()
+  }, [identity, siteApp])
   const [ownProfile, setOwnProfile] = useState(null)
   const profile = { name, identity,
     publicProfile: ownProfile?.identity === identity ? ownProfile : null }
