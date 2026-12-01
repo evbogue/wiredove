@@ -27,7 +27,7 @@ import { ProfileEditorPopover } from './ProfileEditorPopover'
 import { AuthorProfile } from './AuthorProfile'
 import { isProfileUpdate } from '../../legacy-wiredove/client/ui/profile-update.js'
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
-import { mergeAuthorProfile } from './author-profiles'
+import { mergeAuthorProfile } from '../../legacy-wiredove/client/author-profiles.js'
 import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wiredove/network_queue.js'
 import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 

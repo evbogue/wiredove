@@ -8,7 +8,7 @@ import { createProtocol } from '../../legacy-wiredove/client/protocol.js'
 import { an } from '../../legacy-wiredove/vendor/anproto/an.js'
 import { yaml } from '../../legacy-wiredove/vendor/apds/yaml.js'
 import { gitCardType, withGitActivity } from './git-records'
-import { mergeAuthorProfile } from './author-profiles'
+import { mergeAuthorProfile } from '../../legacy-wiredove/client/author-profiles.js'
 
 const databaseName = hosted => 'wiredove-shadcn-preview-' + (hosted ? 'hosted' : 'archive')
 export const protocol = createProtocol({ an, yaml })

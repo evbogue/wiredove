@@ -5,7 +5,7 @@ import { parseMessageBody } from '../client/ui/body.js'
 import { createProtocol } from '../client/protocol.js'
 import { an } from '../vendor/anproto/an.js'
 import { yaml } from '../vendor/apds/yaml.js'
-import { mergeAuthorProfile } from '../../anproto-app/src/author-profiles.js'
+import { mergeAuthorProfile } from '../client/author-profiles.js'
 import { renderSharePage } from './public-share-page.js'
 
 const webID = value => value.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
