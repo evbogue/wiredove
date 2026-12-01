@@ -5,7 +5,6 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
-import { Switch } from '@/components/ui/switch'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { HelpPopover } from './HelpPopover'
 import { requestPreviewReset } from './reset-preview'
@@ -45,9 +44,14 @@ export function Settings({ theme, setTheme, open, onOpenChange, hideTrigger }) {
         <DialogHeader>
           <DialogTitle className="text-lg">Settings</DialogTitle>
         </DialogHeader>
-        <Field orientation="horizontal">
-          <Switch id="dark-mode" checked={theme === 'dark'} onCheckedChange={value => setTheme(value ? 'dark' : 'light')} />
-          <FieldLabel htmlFor="dark-mode">Dark mode</FieldLabel>
+        <Field orientation="horizontal" className="items-center justify-between">
+          <FieldLabel htmlFor="theme">Appearance</FieldLabel>
+          <select id="theme" value={theme} onChange={event => setTheme(event.target.value)}
+            className="rounded-md border bg-background px-3 py-2 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-ring">
+            <option value="system">System</option>
+            <option value="light">Light</option>
+            <option value="dark">Dark</option>
+          </select>
         </Field>
         <PostNotifications />
         <div className="space-y-3 border-t pt-4">

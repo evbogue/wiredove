@@ -98,7 +98,7 @@ export default function App() {
   }
 
   const [name, setName] = usePreference('name', '')
-  const [theme, setTheme] = usePreference('theme', 'light')
+  const [theme, setTheme] = usePreference('theme', 'system')
   const repository = hash === 'git' || hash.startsWith('git/')
   const peers = hash === 'peers'
   const [identity, setIdentity] = useState(undefined)
@@ -133,7 +133,17 @@ export default function App() {
     void import('./peer-connections').then(({ startDefaultPeers }) => startDefaultPeers())
       .catch(error => console.warn('Default peer connections could not be loaded', error))
   }, [])
-  useEffect(() => { document.documentElement.classList.toggle('dark', theme === 'dark') }, [theme])
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const dark = theme === 'dark' || (theme === 'system' && media.matches)
+      document.documentElement.classList.toggle('dark', dark)
+      document.documentElement.style.colorScheme = dark ? 'dark' : 'light'
+    }
+    apply()
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [theme])
 
   function openIdentityProfile(key) {
     setIdentity(key)

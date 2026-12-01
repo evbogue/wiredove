@@ -1,5 +1,11 @@
 import { createImageGallery } from './image-gallery.js'
 
+// Public pages follow the system unless the visitor chose an app override.
+try {
+  const theme = localStorage.getItem('wiredove-shadcn:theme')
+  if (theme === 'light' || theme === 'dark') document.documentElement.style.colorScheme = theme
+} catch { /* Keep the system preference when storage is unavailable. */ }
+
 // Keep the server-rendered images as a no-JavaScript fallback. Only enhance
 // verified same-origin image paths that the share renderer already exposed.
 for (const group of document.querySelectorAll('[data-share-gallery]')) {
