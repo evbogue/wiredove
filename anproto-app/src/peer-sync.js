@@ -10,7 +10,10 @@ const maxRecordBytes = 2 * 1024 * 1024
 const maxPending = 1800
 const historyDepth = 32
 const replaySliceMs = 8
-const initialFeedSize = 20
+const initialFeedSize = 5
+const firstPageLimit = 50
+const firstPageBytes = 512 * 1024
+const firstPageKeys = ['first-page-peer-v1', 'first-page-site-v1']
 const wantedImages = new Map()
 const imageFetches = new Map()
 let recentReady = false
@@ -39,6 +42,22 @@ function publishSnapshot() {
   snapshot = [...posts.values()].sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id))
   publishedRecentReady = recentReady
   listeners.forEach(listener => listener())
+  if (recentReady && snapshot.length) saveFirstPage(snapshot, firstPageKeys[0])
+}
+
+// Keep the cache small and retain signed source bytes, not trusted parsed data.
+export function saveFirstPage(records, key = firstPageKeys[1]) {
+  let bytes = 0
+  const saved = []
+  for (const post of records) {
+    if (typeof post.signature !== 'string' || typeof post.content !== 'string') continue
+    const size = post.signature.length + post.content.length
+    if (bytes + size > firstPageBytes) continue
+    saved.push({ id: post.id, signature: post.signature, content: post.content })
+    bytes += size
+    if (saved.length === firstPageLimit) break
+  }
+  if (saved.length) void cache.set(key, saved).catch(() => {})
 }
 
 function yieldToPaint() {
@@ -210,6 +229,24 @@ const allAuthors = () => null
 export function startPeerSync(feedAuthors = allAuthors) {
   startup ||= (async () => {
     initializing = !recentReady
+    // Restore a bounded page without waiting for APDS to open. Verify the
+    // signatures again so browser storage never becomes a trust boundary.
+    for (const key of firstPageKeys) {
+      const records = await cache.get(key).catch(() => null)
+      if (!Array.isArray(records)) continue
+      for (const record of records.slice(0, firstPageLimit)) {
+        if (typeof record?.signature !== 'string' || typeof record?.content !== 'string'
+            || record.content.length > firstPageBytes) continue
+        const post = await protocol.verify(record.signature, record.content, { maxBytes: maxRecordBytes }).catch(() => null)
+        if (post && post.id === record.id && !blocked(post.author)) posts.set(post.id, post)
+      }
+      if ([...posts.values()].some(post => isFeedPost(post.parsed))) {
+        initializing = false
+        recentReady = true
+        publishSnapshot()
+        await yieldToPaint()
+      }
+    }
     const apds = await openIdentity(hostedPreview)
     subscribeRenderer({
       shouldWe() {},

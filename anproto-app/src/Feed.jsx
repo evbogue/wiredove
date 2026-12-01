@@ -29,7 +29,7 @@ import { isProfileUpdate } from '../../legacy-wiredove/client/ui/profile-update.
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
 import { mergeAuthorProfile } from '../../legacy-wiredove/client/author-profiles.js'
 import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wiredove/network_queue.js'
-import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
+import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, saveFirstPage, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 
 const feedPollInterval = 10000
 
@@ -401,6 +401,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
           if (!controller.signal.aborted && snapshot !== siteCheckpoint) {
             siteCheckpoint = snapshot
             setFeed(snapshot)
+            saveFirstPage(snapshot.posts)
           }
         }
         setLoaded(true)
@@ -652,7 +653,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     )
   }
 
-  const loading = !loaded || (!route && !recentReady)
+  const loading = (!loaded && !recentReady) || (!route && !recentReady)
   return (
     <div className="space-y-5">
       {!route && identity && <div className="flex flex-wrap items-center gap-2">
