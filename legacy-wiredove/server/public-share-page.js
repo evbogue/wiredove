@@ -10,6 +10,8 @@ const icon = paths => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 2
 const bird = icon(birdPaths)
 // Lucide ArrowRight uses the same stroke settings as the bird.
 const appIcon = icon(['M5 12h14', 'm12 5 7 7-7 7'])
+// Lucide CircleHelp, matching the in-app HelpPopover.
+const helpIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`
 
 const escape = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -116,6 +118,6 @@ ${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webI
       ${typeof profile.parsed.bio === 'string' ? '<div class="body">' + markdownHTML(parseMessageBody(profile.parsed.bio), webID, imagePaths) + '</div>' : ''}
       ${(profile.parsed.links || []).length ? `<ul class="profile-links" aria-label="Profile links">${profile.parsed.links.map(({ url, label }) =>
         `<li><a href="${escape(url)}" target="_blank" rel="noopener noreferrer">${escape(label)} ↗</a></li>`).join('')}</ul>` : ''}
-      </section><section class="card join-card"><div><div class="join-heading"><h2>Join the conversation</h2><span class="anproto-help"><button type="button" aria-label="About ANProto" aria-describedby="anproto-explanation">?</button><span id="anproto-explanation" role="tooltip">ANProto uses public keys and signatures to verify who created a post. Your private key lets you sign your own posts.</span></span></div><p>Follow ${escape(name)}, reply to posts, and share your own in the ANProto App.</p></div><a class="join-button" href="${escape(followHref)}">Open ANProto App <span aria-hidden="true">→</span></a></section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item), sitePage)).join('')}`}
+      </section><section class="card join-card"><div><div class="join-heading"><h2>Join the conversation</h2><span class="anproto-help"><button type="button" aria-label="About ANProto" aria-describedby="anproto-explanation">${helpIcon}</button><span id="anproto-explanation" role="tooltip">ANProto uses public keys and signatures to verify who created a post. Your private key lets you sign your own posts.</span></span></div><p>Follow ${escape(name)}, reply to posts, and share your own in the ANProto App.</p></div><a class="join-button" href="${escape(followHref)}">Open ANProto App ${appIcon}</a></section>${items.map(item => card(item, webID, imagePaths, appHref, playbackPaths, avatarFor(item), sitePage)).join('')}`}
 </main></body></html>`
 }

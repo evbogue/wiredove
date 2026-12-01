@@ -69,7 +69,9 @@ h1 { font-size: 1.125rem; }
 .join-card p { color: var(--muted-foreground); }
 .join-heading { display: flex; align-items: center; gap: .375rem; }
 .anproto-help { position: relative; display: inline-flex; }
-.anproto-help button { display: grid; place-items: center; width: 1.25rem; height: 1.25rem; padding: 0; border: 1px solid currentColor; border-radius: 50%; background: transparent; color: var(--muted-foreground); cursor: help; font-family: inherit; font-size: .75rem; font-weight: 600; }
+.anproto-help button { display: grid; place-items: center; width: 2rem; height: 2rem; padding: .5rem; border: 0; border-radius: .5rem; background: transparent; color: var(--muted-foreground); cursor: help; }
+.anproto-help button:hover { background: var(--muted); }
+.anproto-help button svg, .join-button svg { width: 1rem; height: 1rem; flex: none; }
 .anproto-help [role="tooltip"] { display: none; position: absolute; z-index: 10; top: calc(100% + .4rem); left: 0; width: min(19rem, 75vw); padding: .75rem; border: 1px solid var(--border); border-radius: .5rem; background: var(--card); color: var(--foreground); box-shadow: 0 4px 16px #0003; font-size: .875rem; }
 .anproto-help:hover [role="tooltip"], .anproto-help:focus-within [role="tooltip"] { display: block; }
 .anproto-help button:focus-visible { outline: 3px solid #796afd; outline-offset: 3px; }
