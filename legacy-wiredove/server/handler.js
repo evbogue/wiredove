@@ -169,7 +169,7 @@ export async function createWiredoveHandler({ env = processEnv, root = cwd(), no
     quotaBytes: Number(env.MEDIA_QUOTA_BYTES || 1024 * 1024 * 1024),
     legacyUpstream: env.LEGACY_BLOB_UPSTREAM })
   const publicShare = await createPublicShare({ origin: env.WIREDOVE_PUBLIC_SHARE_ORIGIN,
-    appOrigin: env.WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, siteFeedAuthor,
+    appOrigin: env.WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, siteFeedAuthor, browserDatabase: env.APDS_BROWSER_DATABASE,
     dataDir: resolve(dataDir, 'public-share'),
     readRecords: application.readRecords, readMedia: media.handleRequest })
   await fs.mkdir(blobDir, { recursive: true })

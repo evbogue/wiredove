@@ -85,7 +85,7 @@ function card(post, webID, imagePaths, appHref, playbackPaths, avatarPath, siteP
   </header><div class="body">${markdownHTML(parseMessageBody(body), webID, imagePaths)}${player}</div>${sitePage ? `<footer class="site-actions"><a href="/app?interact=reply#${escape(post.id)}">Reply</a></footer>` : ''}</article>`
 }
 
-export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, homepage, sitePage, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar }) {
+export function renderSharePage({ canonicalOrigin, canonical, id, post, profile, parent, items, webID, appHref, homepage, sitePage, browserDatabase, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar }) {
   const name = nameOf(post || profile)
   const title = clip(name, 100) + (homepage ? '' : ' on Wiredove')
   const parsed = (post || profile).parsed
@@ -108,6 +108,7 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 <meta property="og:title" content="${escape(title)}"><meta property="og:description" content="${escape(description)}">
 <meta property="og:url" content="${escape(canonical)}"><meta property="og:image" content="${image}">
 <meta property="og:image:alt" content="${escape(imageAlt)}"><meta name="twitter:card" content="${previewImage ? 'summary_large_image' : 'summary'}">
+${homepage ? `<meta name="apds-browser-database" content="${escape(browserDatabase || 'wiredove-shadcn-preview-archive')}"><script type="module" src="/client/ui/share-home.js"></script>` : ''}
 <link rel="stylesheet" href="/client/ui/image-gallery.css"><script type="module" src="/client/ui/share-gallery.js"></script>
 </head><body>
 <header class="bar"><div><span class="bar-brand" role="img" aria-label="Wiredove">${bird}</span>

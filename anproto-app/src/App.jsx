@@ -104,8 +104,17 @@ export default function App() {
   const [identity, setIdentity] = useState(undefined)
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
-  const siteApp = location.pathname === '/app'
+  const [siteApp] = useState(() => location.pathname === '/app')
   const interaction = siteApp && new URLSearchParams(location.search).get('interact')
+  useEffect(() => {
+    if (siteApp && location.pathname === '/app' && (identity || new URLSearchParams(location.search).get('home') === '1')) {
+      const params = new URLSearchParams(location.search)
+      params.delete('home')
+      if (identity) params.delete('interact')
+      const query = params.toString()
+      history.replaceState(history.state, '', '/' + (query ? '?' + query : '') + location.hash)
+    }
+  }, [identity, siteApp])
   const joining = interaction === 'reply' || interaction === 'follow'
   const [choosingKey, setChoosingKey] = useState(joining)
   const [drawerOpen, setDrawerOpen] = useState(false)

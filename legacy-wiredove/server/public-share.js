@@ -22,7 +22,7 @@ function publicOrigin(value) {
   return url.origin
 }
 
-export async function createPublicShare({ origin, appOrigin, upstream, dataDir, readRecords, readMedia, siteFeedAuthor }) {
+export async function createPublicShare({ origin, appOrigin, upstream, dataDir, readRecords, readMedia, siteFeedAuthor, browserDatabase }) {
   const homepageAuthor = siteFeedAuthor && webID(siteFeedAuthor)
   if (siteFeedAuthor && (!origin || !fullID.test(homepageAuthor))) {
     throw new Error('SITE_FEED_AUTHOR requires an ANProto public key and WIREDOVE_PUBLIC_SHARE_ORIGIN')
@@ -257,7 +257,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     const profileAvatar = profile ? await resolveAvatarPath(profile.parsed.image) : null
     const html = renderSharePage({ canonicalOrigin, canonical,
       id: signedID(id), post: displayed, profile, parent: displayedParent, items: displayedItems,
-      webID, appHref, homepage, sitePage, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar })
+      webID, appHref, homepage, sitePage, browserDatabase, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar })
     return new Response(request.method === 'HEAD' ? null : html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',
