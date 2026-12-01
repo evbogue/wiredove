@@ -104,7 +104,10 @@ export default function App() {
   const [identity, setIdentity] = useState(undefined)
   const readOnly = remotePreviewFeed && !identity
   const [identityError, setIdentityError] = useState(false)
-  const [choosingKey, setChoosingKey] = useState(false)
+  const siteApp = location.pathname === '/app'
+  const interaction = siteApp && new URLSearchParams(location.search).get('interact')
+  const joining = interaction === 'reply' || interaction === 'follow'
+  const [choosingKey, setChoosingKey] = useState(joining)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [profileSetup, setProfileSetup] = useState(null)
@@ -129,7 +132,17 @@ export default function App() {
     location.hash = socialHref(key)
   }
 
+  function finishInteractionSetup(key) {
+    setIdentity(key)
+    setChoosingKey(false)
+    history.replaceState(history.state, '', location.pathname + location.hash)
+  }
+
   function finishKeySetup(key) {
+    if (joining) {
+      finishInteractionSetup(key)
+      return
+    }
     setProfileSetup(key)
     openIdentityProfile(key)
   }
@@ -140,7 +153,7 @@ export default function App() {
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-1 border-b bg-sidebar px-2 sm:gap-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
             <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
-              <a href="#" aria-label="Home" title="Home"><Bird aria-hidden="true" /></a>
+              <a href={siteApp ? "/" : "#"} aria-label="Home" title="Home"><Bird aria-hidden="true" /></a>
             </Button>
             {(socialTarget(hash) || peers) && (
               <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
@@ -222,7 +235,7 @@ export default function App() {
             <Settings theme={theme} setTheme={setTheme} open={settingsOpen} onOpenChange={setSettingsOpen} hideTrigger />
             {!identity && (identity !== undefined || identityError) &&
               <ChoosePublicKey open={choosingKey} setOpen={setChoosingKey} unavailable={identityError && identity === undefined}
-                onReady={setIdentity} onChoose={finishKeySetup} onRestore={openIdentityProfile} />}
+                onReady={setIdentity} onChoose={finishKeySetup} onRestore={joining ? finishInteractionSetup : openIdentityProfile} />}
             <Profile {...profile} />
           </div>
         </header>
@@ -230,7 +243,7 @@ export default function App() {
           <WorkspaceSidebar repository={repository} profile={profile} />
           <SidebarInset className="min-w-0">
             <section aria-label="Social feed" hidden={repository || peers} className="mx-auto w-full min-w-0 max-w-2xl p-4 sm:p-6">
-              <Feed key={String(readOnly)} readOnly={readOnly} waitingForIdentity={remotePreviewFeed && identity === undefined && !identityError}
+              <Feed key={String(readOnly)} siteApp={siteApp} readOnly={readOnly} waitingForIdentity={remotePreviewFeed && identity === undefined && !identityError}
                 active={!repository && !peers} hash={hash} name={name} onNameChange={setName} identity={identity} onIdentityChange={setIdentity} onOwnProfileChange={setOwnProfile}
                 draft={draft} setDraft={setDraft} composer={composer} profileSetup={profileSetup}
                 composerOpen={composerOpen} setComposerOpen={setComposerOpen} composeTrigger={composeTrigger}

@@ -5,6 +5,7 @@ import { parseMessageBody } from '../client/ui/body.js'
 import { createProtocol } from '../client/protocol.js'
 import { an } from '../vendor/anproto/an.js'
 import { yaml } from '../vendor/apds/yaml.js'
+import { mergeAuthorProfile } from '../client/author-profiles.js'
 import { renderSharePage } from './public-share-page.js'
 
 const webID = value => value.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
@@ -21,11 +22,15 @@ function publicOrigin(value) {
   return url.origin
 }
 
-export async function createPublicShare({ origin, appOrigin, upstream, dataDir, readRecords, readMedia }) {
+export async function createPublicShare({ origin, appOrigin, upstream, dataDir, readRecords, readMedia, siteFeedAuthor }) {
+  const homepageAuthor = siteFeedAuthor && webID(siteFeedAuthor)
+  if (siteFeedAuthor && (!origin || !fullID.test(homepageAuthor))) {
+    throw new Error('SITE_FEED_AUTHOR requires an ANProto public key and WIREDOVE_PUBLIC_SHARE_ORIGIN')
+  }
   if (!origin) return null
   const canonicalOrigin = publicOrigin(origin)
   const appURL = appOrigin && publicOrigin(appOrigin)
-  const appHref = id => appURL ? appURL + "/#" + id : "/?enter=shared#" + id
+  const appHref = id => homepageAuthor ? "/app#" + id : appURL ? appURL + "/#" + id : "/?enter=shared#" + id
   const upstreamOrigin = upstream && publicOrigin(upstream)
   await fs.mkdir(dataDir, { recursive: true })
   const aliasFile = join(dataDir, 'aliases.json')
@@ -39,6 +44,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
   const profiles = new Map()
   const edits = new Map()
   const authors = new Map()
+  const homepageProfiles = new Map()
   let cursor = 0
   let loadedAt = -Infinity
   let refreshing
@@ -71,6 +77,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
           const post = await protocols.verify(record.signature, record.content, { maxBytes: 2 * 1024 * 1024 }).catch(() => null)
           if (!post || (record.id && post.id !== record.id) || String(post.parsed?.type || '').startsWith('git-')) continue
           const author = webID(post.author)
+          if (author === homepageAuthor) mergeAuthorProfile(homepageProfiles, post)
           const current = profiles.get(author)
           if (!current || post.timestamp > current.timestamp) profiles.set(author, post)
           if ((typeof post.parsed?.body !== 'string' || !post.parsed.body.trim()) && !isAndFSPlayableMedia(post.parsed)) continue
@@ -185,30 +192,37 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
   return async function handleShare(request) {
     const url = new URL(request.url)
     const token = url.pathname.slice(1)
+    const homepage = Boolean(homepageAuthor && ['/', '/index.html'].includes(url.pathname))
     const issue = url.pathname === '/api/share'
     const bootstrap = url.pathname === '/api/public-record'
-    if (!issue && !bootstrap && !fullID.test(token) && !aliasPattern.test(token)) return null
+    if (!homepage && !issue && !bootstrap && !fullID.test(token) && !aliasPattern.test(token)) return null
     if (!(issue ? ['POST'] : ['GET', 'HEAD']).includes(request.method)) {
       return new Response(null, { status: 405, headers: { Allow: issue ? 'POST' : 'GET, HEAD' } })
     }
-    const id = issue || bootstrap ? url.searchParams.get('id') : fullID.test(token) ? token : aliases.get(token)
+    const id = homepage ? homepageAuthor : issue || bootstrap ? url.searchParams.get('id') : fullID.test(token) ? token : aliases.get(token)
     if (!fullID.test(id || '')) return new Response('Public item not found', { status: 404 })
     try {
       await refresh()
     } catch {
       if (!posts.has(id) && !profiles.has(id)) return new Response('Public feed unavailable', { status: 503 })
     }
-    const post = posts.get(id)
-    const profile = profiles.get(id)
+    const post = homepage ? null : posts.get(id)
+    const profile = homepage && profiles.has(id) ? {
+      author: signedID(id),
+      parsed: Object.fromEntries(Object.entries(homepageProfiles.get(signedID(id)) || {})
+        .filter(([field]) => field !== 'photoState').map(([field, entry]) => [field, entry.value])),
+    } : profiles.get(id)
     if (!post && !profile) return new Response('Public item not found', { status: 404 })
     if (issue) {
       const alias = await reserve(id)
       return Response.json({ url: canonicalOrigin + '/' + alias }, { headers: { 'Cache-Control': 'no-store' } })
     }
-    const canonical = canonicalOrigin + '/' + id
+    const canonical = canonicalOrigin + '/' + (homepage ? '' : id)
+    const sitePage = homepage || Boolean(homepageAuthor && post && webID(post.author) === homepageAuthor)
     const ref = post && (post.parsed.replyHash || post.parsed.reply)
     const parent = typeof ref === 'string' ? posts.get(webID(ref)) : null
     const items = !post && profile && [...(authors.get(id)?.values() || [])]
+      .filter(({ parsed }) => !homepage || !(parsed.reply || parsed.replyHash || parsed.replyto || parsed.replyTo))
       .sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id)).slice(0, 12)
     function editOf(item) {
       const edit = item && edits.get(item.id + ':' + item.author)
@@ -243,7 +257,7 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     const profileAvatar = profile ? await resolveAvatarPath(profile.parsed.image) : null
     const html = renderSharePage({ canonicalOrigin, canonical,
       id: signedID(id), post: displayed, profile, parent: displayedParent, items: displayedItems,
-      webID, appHref, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar })
+      webID, appHref, homepage, sitePage, previewImage, imagePaths, playbackPaths, avatarPaths, profileAvatar })
     return new Response(request.method === 'HEAD' ? null : html, {
       headers: {
         'Content-Type': 'text/html; charset=utf-8',

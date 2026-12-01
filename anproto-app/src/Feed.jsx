@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePostPages } from './hooks/use-post-pages'
 import { usePreference } from './hooks/use-preview-state'
-import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, retryPost, saveComposerDraft } from './social'
+import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readFeed, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, retryPost, saveComposerDraft } from './social'
 
 import { authorName, collectThread, indexMessages, replyParentId, socialHref, socialRoute } from './messages'
 import { DraftAttachmentsPreview, MediaAttachments, MediaPicker } from './MediaAttachments'
@@ -27,7 +27,7 @@ import { ProfileEditorPopover } from './ProfileEditorPopover'
 import { AuthorProfile } from './AuthorProfile'
 import { isProfileUpdate } from '../../legacy-wiredove/client/ui/profile-update.js'
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
-import { mergeAuthorProfile } from './author-profiles'
+import { mergeAuthorProfile } from '../../legacy-wiredove/client/author-profiles.js'
 import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wiredove/network_queue.js'
 import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 
@@ -85,11 +85,11 @@ function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies,
   }, [target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId])
 }
 
-export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameChange, identity, onIdentityChange, onOwnProfileChange, draft, setDraft, composer, profileSetup, onChooseKey, composerOpen, setComposerOpen, composeTrigger }) {
+export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name, onNameChange, identity, onIdentityChange, onOwnProfileChange, draft, setDraft, composer, profileSetup, onChooseKey, composerOpen, setComposerOpen, composeTrigger }) {
   const [draftAttachments, setDraftAttachments] = useState([])
   const draftMediaInput = useRef(null)
   const actionMediaInput = useRef(null)
-  const [feed] = useState(() => ({ posts: [], authors: new Set() }))
+  const [feed, setFeed] = useState(() => ({ posts: [], authors: new Set() }))
   const [gitPosts, setGitPosts] = useState([])
   const [busy, setBusy] = useState(null)
   const [pending, setPending] = useState(null)
@@ -379,6 +379,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
     let timer
     let running = false
     let gitCheckpoint
+    let siteCheckpoint
 
     async function refreshGit(signal) {
       try {
@@ -395,6 +396,13 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
       if (controller.signal.aborted || document.hidden || running) return
       running = true
       try {
+        if (siteApp) {
+          const snapshot = await readFeed(false, controller.signal, siteCheckpoint, false)
+          if (!controller.signal.aborted && snapshot !== siteCheckpoint) {
+            siteCheckpoint = snapshot
+            setFeed(snapshot)
+          }
+        }
         setLoaded(true)
         await startPeerSync()
         if (!controller.signal.aborted) {
@@ -424,7 +432,7 @@ export function Feed({ readOnly, waitingForIdentity, active, hash, name, onNameC
       clearTimeout(timer)
       document.removeEventListener('visibilitychange', handleVisibility)
     }
-  }, [attempt, readOnly, waitingForIdentity])
+  }, [attempt, readOnly, siteApp, waitingForIdentity])
 
   function openProfileEditor(draft) {
     setProfileEdit({
