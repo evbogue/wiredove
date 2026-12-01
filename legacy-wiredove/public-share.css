@@ -65,7 +65,7 @@ h1 { font-size: 1.125rem; }
 .profile-links a { display: inline-block; max-width: 100%; padding: .4rem .7rem; border: 1px solid var(--border); border-radius: .5rem; color: inherit; text-decoration: none; overflow-wrap: anywhere; }
 .profile-links a:hover, .profile-follow:hover, .join-button:hover { opacity: .8; }
 .join-card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1rem; padding: 1rem 1.5rem; }
-.join-card h2 { margin: 0 0 .25rem; font-size: 1rem; }
+.join-card h2 { margin: 0; font-size: 1rem; }
 .join-card p { color: var(--muted-foreground); }
 .join-heading { display: flex; align-items: center; gap: .375rem; }
 .anproto-help { position: relative; display: inline-flex; }
