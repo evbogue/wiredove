@@ -15,30 +15,58 @@ export function setMediaRelay(url, enabled) {
   else relayOrigins.delete(url)
 }
 
-export function attachMediaRoom(room, peers) {
+export function attachMediaRoom(room, peers, options = {}) {
   const [ask, onAsk] = room.makeAction('andfs-get')
   const [send, onBlock] = room.makeAction('andfs-block')
   const pending = new Map()
   const serving = new Map()
   let transfers = 0
+  // Ask one peer at a time, rotating across the room, instead of asking
+  // everyone at once: with 150 peers a single block would otherwise be
+  // sent 150 times. Escalate to the next peer every stepMs until the
+  // block arrives or the overall timeout fires; a peer that answers
+  // late still settles the request, it just isn't asked again.
+  const stepMs = options.stepMs ?? 600
+  const timeoutMs = options.timeoutMs ?? 4500
+  let nextPeer = 0
   const transport = {
     async get(id) {
-      const targets = peers()
-      if (!targets.length) return
+      if (!peers().length) return
       const existing = pending.get(id)
       if (existing) return existing.promise
       if (pending.size >= slots) return
       let finish
       const promise = new Promise(resolve => { finish = resolve })
-      const cancel = () => settle()
-      const timeout = setTimeout(cancel, 4500)
+      const entry = { promise, settle, asked: new Set() }
       function settle(bytes) {
-        clearTimeout(timeout)
+        clearTimeout(entry.stepTimer)
+        clearTimeout(entry.deadline)
         pending.delete(id)
         finish(bytes)
       }
-      pending.set(id, { promise, settle })
-      void Promise.resolve().then(() => ask(id, targets)).catch(cancel)
+      function askNext() {
+        const targets = peers()
+        if (!targets.length) return
+        // Round-robin from the shared cursor so consecutive asks (for
+        // this block and for other blocks) go to different peers.
+        const start = nextPeer
+        let peer = null
+        for (let i = 0; i < targets.length; i++) {
+          const candidate = targets[(start + i) % targets.length]
+          if (!entry.asked.has(candidate)) {
+            peer = candidate
+            nextPeer = start + i + 1
+            break
+          }
+        }
+        if (!peer) return
+        entry.asked.add(peer)
+        entry.stepTimer = setTimeout(askNext, stepMs)
+        void Promise.resolve().then(() => ask(id, [peer])).catch(() => settle())
+      }
+      entry.deadline = setTimeout(() => settle(), timeoutMs)
+      pending.set(id, entry)
+      void Promise.resolve().then(askNext)
       return promise
     },
   }
