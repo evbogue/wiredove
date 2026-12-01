@@ -1,0 +1,28 @@
+# Work order — Consolidate domain deployments
+
+## Objective
+
+Run anproto.com, wiredove.net, and the author-focused evbogue.com from one verified ANProto App release, with separate domain configuration and state. Consolidate the two site APDS relays where safe, preserving public endpoints, existing data, and Git publishing. Ev authorized this work on 1 December 2026; no production changes were made during the initial investigation.
+
+## Observed production state
+
+Recheck all observations before acting; the server can change concurrently. On `root@evbogue.com`, three systemd app services use ports 8795, 8796, and 8797 respectively. Anproto and Wiredove used release `58e74de23991759ffd6e3fc19bc05ddea99dfa77`; Ev used `452e618116712db99d2c92803930690fcf56fb90`. Each has its own state and settings. Ev sets `SITE_FEED_AUTHOR` to enable its author homepage. Preserve that behavior, identity, and domain-specific settings. The homepage may read a live APDS feed; do not assume it is static HTML.
+
+Four APDS services were active: `apds-wiredove` on loopback 9001, `apds-anproto` on 9002, `apds-anbot` on 9003, and the Deno `apds-public` on 9000. Ev and Wiredove apps used 9001; Anproto used 9002. The public and ANBot services have distinct roles and are outside the initial consolidation unless their dependencies and data are independently understood. `anproto-git-anproto.service` requires and peers with the 9002 relay. A timer runs `/usr/local/libexec/anproto-apds-sync.mjs` across ports 9000–9002; its most recent observed run checked zero new signed records, which does not establish complete historical equivalence.
+
+The actual systemd private stores are `/var/lib/private/apds-anproto` and `/var/lib/private/apds-wiredove`, each about 220 MB. A live read-only comparison found the same 2,830 relative filenames and matching file bytes except for `public-record-inventory-v1` and `private-v1/keypair`. The differing inventory could affect cursor continuity; investigate its contents and semantics. The distinct private keypairs may represent relay identity or other private state; establish their purpose and preserve any necessary identity. This live comparison is not a consistent snapshot and proves neither completeness nor safe migration.
+
+## Plan and safeguards
+
+1. Inspect current effective units, proxy routes, releases, APDS state, record inventories, media and AndFS blocks, identities, Git replicas, and replication. Identify all consumers and public WebSocket/HTTP routes, including `apds.anproto.com` and `apds.wiredove.net`. Do not expose private state in logs or commits.
+2. Compare the three app releases and choose a single verified release containing all required domain functionality. Follow [production deployment](RUNTIME_OPERATIONS.md#anproto-app-production-deployment), preserve each site's config and state, and verify Ev's author view. Keep separate processes unless there is a justified, separately tested need for host-based configuration in one process.
+3. Design and rehearse a complete APDS migration using consistent snapshots and disposable instances. Compare signed records by ID and exact bytes, inventory order and cursor behavior, media, AndFS blocks, and other persistent state. Resolve missing or conflicting data without discarding acknowledged writes. Preserve signatures, identities and historical content; do not copy a private key blindly or merge opaque state files. Establish a cursor reset or transition if required, with deduplication and regression tests.
+4. Determine whether the two site public relay hostnames can safely route to one selected relay and how to update the Anproto Git replica's dependency and peer settings. Adjust replication so it does not depend on a retired service, while preserving required paths to public and ANBot services. Account for concurrent writes during cutover and rollback. Preserve independent public and ANBot instances unless a separate verified plan covers them.
+5. Capture backups and effective settings, rehearse rollback, and carry out the cutover with a final reconciliation of writes. Retain the old stores and release directories until recovery is proven. Do not publish test posts to production; use disposable identities and backends.
+
+## Acceptance and handoff
+
+- All three sites use the same verified app release with their own domain settings and state; Ev's author-focused homepage and feed still work.
+- Both existing site relay hostnames, feeds, signed-record reads, existing media, and AndFS content work through the intended configuration. Verify inventory pagination and old-client cursor transition, durable writes and restart recovery using isolated tests.
+- Verify both read-only Git endpoints and signed announcement replication end to end; check public and ANBot services and all changed unit dependencies. Verify service health after restart and reboot behavior.
+- Update [runtime operations](RUNTIME_OPERATIONS.md) to reflect the actual topology, recovery and rollback. Report the chosen release, services and stores retained, migration counts and exceptions, checks, and rollback steps. Follow workspace source synchronization and publishing instructions.
