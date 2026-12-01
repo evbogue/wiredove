@@ -1,0 +1,35 @@
+# Work order: browse ANProto Git repositories
+
+## Goal
+
+Let someone open a repository advertised on ANProto in ANProto App and browse its verified Git history by repository ID, without an operator configuring a separate app route for each repository. APDS is the first additional repository to exercise the path; the solution must work for other publishers too.
+
+## Current state (1 December 2026)
+
+- The app already has repository-scoped workspace routes and views (`anproto-app/src/Workspace.jsx`, `legacy-wiredove/client/runtime/workspace-git.js`) and Git record cards in the feed. These views request `/api/git/<repo-id>/...`.
+- `serve-app-node.js` selects a single `ANPROTO_GIT_REPO` and `ANPROTO_GIT_UPSTREAM` for the public Git gateway; `WORKSPACE_GIT_UPSTREAM` also points at a single upstream. An ANBot serving process selects one repository per data directory. A valid repository link therefore does not imply this app can serve that repository.
+- ANBot's WebSocket discovery verifies repository advertisements; its per-repository sync retrieves verified signed updates and AndFS blocks into APDS. See `anbot/README.md`, especially “Discover and clone”. Discovery alone does not fetch repository data.
+- Wiredove's current local and public setup is documented in `docs/RUNTIME_OPERATIONS.md` under “Local Anproto Git publishing” and “ANProto App production deployment”. Preserve its established ID, links, cloning, feed, and offline publishing.
+- APDS has a local writer at `http://127.0.0.1:8795/git/ED1ltVKDC7TuRI-AW32V24gOIWuQ8_gVEa_KHHe3Jsg.git`, backed by `~/.anbot-apds-git`, launch agent `net.apds.anbot-git`, and the existing local APDS on port 9000. Its initial `master` ref was `47b81f7b80b20d1d3f29972e356ec8a5a6238536`; recheck before use. This is a local writer, not a verified public replica. Its publisher key from discovery is `oyOLEPMGIiDxXL7YRy4sYSaELyBLD1oj9s7PwiyidtY=`. Do not create a second APDS publication without first checking the existing identity and repository.
+- APDS's installed publishing profile still fans out to GitHub and git-ssb and uses the public ANBot feed. It does not update the new writer. `publish/install.mjs` currently rejects local APDS announcement profiles that also have Git destinations. The local publisher is outside this Git repository.
+
+## Design and implementation
+
+1. Define a repository-aware read service between the app and ANProto storage. Discover repositories by verified full ID and publisher; resolve a requested ID to verified repository and update records, then obtain missing AndFS blocks from available peers and materialize a read-only Git cache. Use existing ANBot/APDS verification and synchronization rather than inventing a second trust model. The implementation may manage isolated per-repository selections or provide a native multi-repository reader; document the choice and operational cost.
+2. Route repository-scoped overview, tree, blob, refs, commits, commit, diff, compare, raw-file, and read-only Git clone/fetch requests to the matching repository. Ensure the requested ID and returned repository agree. Preserve existing Wiredove routes, canonical commit links, and legacy redirects. Define how ambiguous short IDs are handled; full IDs must always resolve deterministically. Do not expose authenticated push or unrelated upstream write endpoints through this read service.
+3. Make repositories discoverable in the app from verified advertisements and existing feed cards. A direct repository or exact commit link must work independently of list navigation. Surface useful states for unknown repository, unavailable peers or blocks, loading/recovery, invalid data, and missing revision. A previously verified cached repository should remain readable offline when its data is available.
+4. Bound on-demand work: validate IDs and paths, isolate repository state, limit concurrent recovery and resource use, deduplicate simultaneous requests, and avoid allowing arbitrary user-supplied network destinations. Specify cache eviction and recovery without deleting durable signed records or blocks. Prevent one unavailable repository from blocking others. Preserve verification across restarts and fail closed on mismatched or tampered data.
+5. Integrate APDS publishing with its existing queue without losing GitHub and git-ssb fan-out or retry semantics. Verify all destination histories before advancing, forward the intended branch, and deliver one saved signed announcement to local APDS with a repository-scoped commit link. Retry a pending publication with the same signed record. Add coverage for the combined destination profile; do not treat an up-to-date push as re-running the hook. Coordinate the local `publish` tooling and document its configuration separately from app code.
+6. Provide a rollout and recovery runbook for local and public replicas, discovery/peer configuration, persistent selections and caches, resource limits, service health, failure recovery, and rollback. Reconcile upstreams and check live state before changing services. Do not overwrite existing identity directories or production data. Deployment is a separate action under the applicable release instructions.
+
+## Acceptance checks
+
+- With disposable identities and stores, publish at least two repositories with distinct authors, names and histories into a shared APDS. Discover both; navigate each from the app and directly by full repository ID. Verify repository, commit, file content and clone/fetch results for each, including APDS as a real-world follow-up.
+- Exercise an exact historical commit and file, default and explicit revisions, refs, history, diffs, compare, and raw reads. Existing Wiredove URLs and feed cards continue to work. A repo ID cannot return another repo's content; ambiguous prefixes and malformed paths fail safely.
+- Starting with an empty cache, recover from verified records and blocks; restart and browse offline from the recovered cache. Simulate missing blocks, an offline peer, invalid signatures or tampered content, concurrent requests, and a missing revision. Confirm clear errors, bounded retries, isolation and recovery when the peer returns.
+- Test combined publishing to a disposable Git remote, a disposable ANBot writer, and disposable APDS; verify exact refs and signed announcement, failed delivery and same-record retry, and no duplicate announcement. Preserve source synchronization to both GitHub and git-ssb in actual operation.
+- Run app and shared backend tests and relevant ANBot/APDS integration tests. Verify a public ANProto commit URL serves the exact requested commit and work-order file before using it in a handoff; report replica or feed lag separately. Do not substitute a GitHub or feed URL for that verification.
+
+## Handoff
+
+Record the chosen architecture and trust boundaries, migration and rollback steps, test results, publication status, and any remaining operational limitations. Keep this work order open until the general multi-repository path and APDS example are verified; retain durable operational details in the runbook before removing it.
