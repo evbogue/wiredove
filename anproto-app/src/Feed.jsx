@@ -574,7 +574,8 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
       : context ? 'Reply to ' + authorName(context.post) + '…' : 'Write a post…'
     return (
       <div className="space-y-3">
-        <MessageAuthorHeader name={ownName || name.trim() || identity?.slice(0, 12) || 'You'} image={ownPhoto} className="px-0">
+        <MessageAuthorHeader name={ownName || name.trim() || identity?.slice(0, 12) || 'You'} image={ownPhoto}
+          href={identity && !popup ? socialHref(identity) : undefined} className="px-0">
           <span>Now</span>
         </MessageAuthorHeader>
         {reviewing ? (
