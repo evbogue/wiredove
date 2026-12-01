@@ -23,7 +23,7 @@ const clip = (value, max) => Array.from(value.trim().replace(/\s+/g, ' ')).slice
 
 function textFrom(blocks) {
   return blocks.flatMap(block => [
-    ...(block.units || []).map(unit => unit.text || ''),
+    ...(block.units || []).map(unit => unit.literal ? unit.text || '' : altText(unit.text)),
     ...(block.images || []).map(image => altText(image.alt)),
     block.code || '',
     ...(block.children ? [textFrom(block.children)] : []),
@@ -40,10 +40,11 @@ function markdownHTML(blocks, webID, imagePaths) {
     if (block.code !== undefined) return '<pre><code>' + escape(block.code) + '</code></pre>'
     const inline = (block.units || []).map(unit => {
       if (unit.br) return '<br>'
-      let text = unit.code ? '<code>' + escape(unit.text) + '</code>' : escape(unit.text)
+      const value = unit.literal ? unit.text : altText(unit.text)
+      let text = unit.code ? '<code>' + escape(value) + '</code>' : escape(value)
       for (const wrap of [...(unit.parents || [])].reverse()) {
         if (wrap.tag === 'a') {
-          const raw = wrap.href || ''
+          const raw = altText(wrap.href)
           const ref = raw.replace(/^\/?#/, '')
           const url = isMessageHash(ref) ? '/' + webID(ref) : safeLinkURL(raw)
           if (url && !url.startsWith('#')) text = '<a href="' + escape(url) + '" rel="noreferrer">' + text + '</a>'
