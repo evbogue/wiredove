@@ -23,12 +23,22 @@ export const setPeerEnabled = (id, enabled) => {
   else pausedPeers.add(id)
 }
 
+// Shared round-robin cursor for hash requests (see sendTry).
+let nextPeer = 0
+
 export const sendTry = message => {
   const room = chan
   const targets = enabledPeers(room)
   if (!targets.length) return
-  if (message.length === 44) room.sendHash(message, targets)
-  else room.sendBlob(message, targets)
+  if (message.length === 44) {
+    // A hash is a request, not a publication: ask one peer at a time,
+    // rotating across the room, so a popular record isn't answered by
+    // every peer that holds it. Retries (re-queued by the caller) advance
+    // the cursor, so each attempt asks a different peer.
+    const peer = targets[nextPeer % targets.length]
+    nextPeer += 1
+    room.sendHash(message, [peer])
+  } else room.sendBlob(message, targets)
 }
 
 export const hasRoom = () => !!chan
