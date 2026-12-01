@@ -20,6 +20,14 @@ The actual systemd private stores are `/var/lib/private/apds-anproto` and `/var/
 - The APDS relay initializes its own keypair in its private store if one does not exist, and exposes its public key through its APDS identity. The differing keypairs are relay identities; determine any external reliance and preserve both old stores before retiring a relay. The impact of changing which identity serves a public hostname remains unverified.
 - No service settings or production data were changed in this investigation. No migration rehearsal or deployment has yet been performed.
 
+### Cursor replay preparation
+
+A read-only simulation using the two live inventory lists treated the Anproto prefix as a client's existing IDs, then resumed at the same numeric offset in Wiredove's list. At offsets 91, 100, 500, and 1,089 it missed respectively 0, 9, 0, and 0 target IDs; replaying the entire Wiredove list and deduplicating by ID missed none in those snapshots. This demonstrates that the unsafe outcome depends on the cursor position. The live lists can change, and this set simulation does not verify signatures, profile state, media, client behavior, or concurrent writes.
+
+Implement a durable, deployment-controlled inventory generation exposed to the client, separate from the existing generic `apds-records-v1` source. Change the generation when a site's backing inventory changes. An old or mismatched generation must start at cursor zero; persist the new generation and cursor only after the full replay succeeds. Preserve or safely rebuild cached posts and profiles while deduplicating verified records by ID, and ensure partial failures retry without advancing the committed checkpoint. Use a stable generation across ordinary restarts; consider rollback and existing clients explicitly. Avoid resetting cursors on every request or using the local loopback URL as a browser-visible identifier.
+
+Before production, exercise this behavior with disposable relays and clients: divergent inventories with the same count and order changes, an old client checkpoint at an unsafe offset, added and late records during replay, duplicate IDs, a failed page followed by retry, a service restart, and a rollback to the previous inventory. Check both React and legacy consumers and confirm cached profiles and non-post records remain correct. No implementation or end-to-end test has been completed yet.
+
 ## Plan and safeguards
 
 1. Inspect current effective units, proxy routes, releases, APDS state, record inventories, media and AndFS blocks, identities, Git replicas, and replication. Identify all consumers and public WebSocket/HTTP routes, including `apds.anproto.com` and `apds.wiredove.net`. Do not expose private state in logs or commits.
