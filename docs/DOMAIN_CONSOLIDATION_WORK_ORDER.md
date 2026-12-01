@@ -12,6 +12,14 @@ Four APDS services were active: `apds-wiredove` on loopback 9001, `apds-anproto`
 
 The actual systemd private stores are `/var/lib/private/apds-anproto` and `/var/lib/private/apds-wiredove`, each about 220 MB. A live read-only comparison found the same 2,830 relative filenames and matching file bytes except for `public-record-inventory-v1` and `private-v1/keypair`. The differing inventory could affect cursor continuity; investigate its contents and semantics. The distinct private keypairs may represent relay identity or other private state; establish their purpose and preserve any necessary identity. This live comparison is not a consistent snapshot and proves neither completeness nor safe migration.
 
+### Read-only follow-up — 1 December 2026
+
+- Anproto and Wiredove had advanced to app release `2de7d085d30df52395c1ad0420c09b9bccd3640c` while Ev remained on `452e618116712db99d2c92803930690fcf56fb90`. Git confirms Ev's commit is an ancestor of `2de7d08`; the latter adds two commits affecting the feed and composer. This makes `2de7d08` a candidate shared release, not proof that Ev's production behavior has been verified. Check current deployment again before acting.
+- A later live read of the private inventory files found 1,089 unique IDs on Anproto and 1,094 on Wiredove: every Anproto ID was present on Wiredove, which had five additional IDs. Their first 91 positions matched; only 228 corresponding positions matched overall. These counts are a point-in-time observation, not a consistent snapshot or a content/durability verification.
+- APDS `/records?after=N` treats `N` as a position in the local append-ordered inventory. The standalone React feed caches that numeric cursor under the source label `apds-records-v1`, rather than an identity for the specific relay. Switching Anproto's backend to Wiredove without resetting or migrating its checkpoint can therefore skip records even when the target contains all IDs. Design a versioned checkpoint reset and replay with ID deduplication, and test both existing and fresh clients. Inspect the legacy reader too.
+- The APDS relay initializes its own keypair in its private store if one does not exist, and exposes its public key through its APDS identity. The differing keypairs are relay identities; determine any external reliance and preserve both old stores before retiring a relay. The impact of changing which identity serves a public hostname remains unverified.
+- No service settings or production data were changed in this investigation. No migration rehearsal or deployment has yet been performed.
+
 ## Plan and safeguards
 
 1. Inspect current effective units, proxy routes, releases, APDS state, record inventories, media and AndFS blocks, identities, Git replicas, and replication. Identify all consumers and public WebSocket/HTTP routes, including `apds.anproto.com` and `apds.wiredove.net`. Do not expose private state in logs or commits.
