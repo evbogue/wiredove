@@ -1,5 +1,9 @@
 # Work order — Consolidate domain deployments
 
+## Status: blocked by priority peer sync work
+
+Do not start server restructuring, app release consolidation, relay migration, proxy changes, or production cutover under this work order until the [PRIORITY peer sync work order](HASH_CHAIN_SYNC_WORK_ORDER.md) is completed and its migration, old-client compatibility, and rollback checks are satisfied. Resolve the client and peer dependence on relay-local inventory order first; otherwise a seemingly successful relay switch can silently omit records from existing clients. The plan below and earlier authorization do not override this dependency. Reassess the plan against the verified sync design before resuming.
+
 ## Objective
 
 Run anproto.com, wiredove.net, and the author-focused evbogue.com from one verified ANProto App release, with separate domain configuration and state. Consolidate the two site APDS relays where safe, preserving public endpoints, existing data, and Git publishing. Ev authorized this work on 1 December 2026; no production changes were made during the initial investigation.
