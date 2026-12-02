@@ -31,6 +31,16 @@ These are source observations at `ceeb18f`, not a live production audit:
 
 The inventory is therefore used for initial and incremental site discovery, cached feed and profile reconstruction, and server-side public views; replacing it has broad user-visible effects. Peer sync is a useful starting point, not a drop-in complete replacement. Measure actual production client versions and usage, and enumerate all consumers before removing an endpoint or checkpoint.
 
+## Efficient head discovery and peer-state boundaries
+
+Build on existing gossip: a request containing an author's public key can return a locally selected signature, which a client can verify and follow through `previous`. Today `getLatest` returns one matching entry from that peer's opened log, so it is a candidate from that peer, not proof of the sole or globally latest head. Preserve compatibility with existing gossip clients while specifying how upgraded peers advertise all known candidate heads, including forks and disconnected roots.
+
+Each peer should maintain its own efficient, rebuildable index of heads derived from verified records, rather than scanning its entire database on every request. Specify and validate incremental updates when records arrive in any order, predecessors are missing or later arrive, and multiple successors or roots exist. A predecessor is superseded as a head only when the relevant verified same-author chain relationship is established; preserve unknown or unresolved cases for reconciliation. Treat rebuild and incremental results consistently, and avoid rewriting signed records. Bound request and index work; measure actual performance before choosing data structures.
+
+Head advertisements are untrusted, peer-local hints: they must never replace the client's own verified records, known heads or unresolved gaps. A peer's empty or incomplete response must not erase another peer's known head. The client asks available peers, verifies signature, hash, author and chain links itself, deduplicates by record ID, and retries gaps through other peers or later connections. Do not transfer a local log position or cursor between peers or treat it as proof of completeness. Define discovery of unknown authors, cross-author replies and historical disconnected records separately; walking a known author's chain alone cannot guarantee finding them.
+
+When work resumes, validate an incremental index in an isolated test network against a full-scan reference used only as a test oracle, not as a required sync protocol. Exercise out-of-order arrival, multiple branches, missing and recovered predecessors, independent peer states, reconnect, restart and rebuilding. No prototype or implementation is requested by this note.
+
 ## Future research: fork repair
 
 If forks become a practical problem, investigate an author-signed merge record referencing multiple heads, along with multi-device publishing and how older readers would interpret it. Existing signed records must never be rewritten to repair a fork. This research is not a prerequisite for the current work: sync must discover and retain all known valid branches without discarding them, whether or not a merge convention exists.
