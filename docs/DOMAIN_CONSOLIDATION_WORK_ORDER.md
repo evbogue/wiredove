@@ -22,6 +22,8 @@ The actual systemd private stores are `/var/lib/private/apds-anproto` and `/var/
 
 ### Cursor replay preparation
 
+The longer-term direction and frontend dependency audit are tracked in [hash-chain sync](HASH_CHAIN_SYNC_WORK_ORDER.md). Treat the generation reset below as a possible compatibility transition, not a settled replacement for that design.
+
 A read-only simulation using the two live inventory lists treated the Anproto prefix as a client's existing IDs, then resumed at the same numeric offset in Wiredove's list. At offsets 91, 100, 500, and 1,089 it missed respectively 0, 9, 0, and 0 target IDs; replaying the entire Wiredove list and deduplicating by ID missed none in those snapshots. This demonstrates that the unsafe outcome depends on the cursor position. The live lists can change, and this set simulation does not verify signatures, profile state, media, client behavior, or concurrent writes.
 
 Implement a durable, deployment-controlled inventory generation exposed to the client, separate from the existing generic `apds-records-v1` source. Change the generation when a site's backing inventory changes. An old or mismatched generation must start at cursor zero; persist the new generation and cursor only after the full replay succeeds. Preserve or safely rebuild cached posts and profiles while deduplicating verified records by ID, and ensure partial failures retry without advancing the committed checkpoint. Use a stable generation across ordinary restarts; consider rollback and existing clients explicitly. Avoid resetting cursors on every request or using the local loopback URL as a browser-visible identifier.
