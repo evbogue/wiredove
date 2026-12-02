@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
-import { attachMediaRoom, fetchPeerMedia } from '../../anproto-app/src/peer-media.js'
+import { attachMediaRoom, fetchConventionalImage, fetchPeerMedia } from '../../anproto-app/src/peer-media.js'
+import { createAndFS } from '../vendor/andfs/andfs.js'
+import { memoryStore } from '../vendor/andfs/stores.js'
 
 // fetchPeerMedia reads location.origin; the room leg is the only one that
 // can answer here (the primary URL points at a closed loopback port).
@@ -10,6 +12,16 @@ globalThis.location = new URL('http://localhost/')
 const bytesFor = text => Buffer.from(text)
 const idFor = bytes => createHash('sha256').update(bytes).digest('base64url')
 const delay = ms => new Promise(resolve => setTimeout(resolve, ms))
+
+test('whole-image gateways skip a mismatched response and accept verified bytes', async t => {
+  const image = bytesFor('gateway image')
+  const id = (await createAndFS({ store: memoryStore() }).add(image)).manifestHash
+  const originalFetch = globalThis.fetch
+  t.after(() => { globalThis.fetch = originalFetch })
+  globalThis.fetch = async url => new Response(url.startsWith('https://wiredove.net/') ? 'wrong' : image)
+  const result = await fetchConventionalImage(id, { source: 'https://wiredove.net', maxBytes: 1024 })
+  assert.deepEqual(Buffer.from(result), image)
+})
 
 // Minimal Trystero room: makeAction records sends and hands the test the
 // receive handlers so it can play a peer answering.

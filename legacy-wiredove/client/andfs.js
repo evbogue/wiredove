@@ -108,7 +108,7 @@ export function andfsSource(meta, baseURL = defaultMediaURL) {
   return url.href.replace(/\/$/, '');
 }
 
-export async function readAndFSMedia(meta, { store = memoryStore(), fetchImpl = fetch, signal, baseURL, maxBytes = 32 * 1024 * 1024 } = {}) {
+export async function readAndFSMedia(meta, { store = memoryStore(), fetchImpl = fetch, fetchFile, signal, baseURL, maxBytes = 32 * 1024 * 1024 } = {}) {
   const source = andfsSource(meta, baseURL);
   const files = createAndFS({ store, sources: [{
     async get(id, { signal, maxBytes }) {
@@ -131,12 +131,27 @@ export async function readAndFSMedia(meta, { store = memoryStore(), fetchImpl = 
       return bytes;
     }
   }] });
-  const manifest = await files.manifest(meta.andfs, { signal });
-  if (manifest.size > maxBytes) throw new Error('AndFS media exceeds playback size limit');
-  if (meta.media_size !== undefined && manifest.size !== meta.media_size) {
-    throw new Error('AndFS size does not match signed metadata');
+  try {
+    const manifest = await files.manifest(meta.andfs, { signal });
+    if (manifest.size > maxBytes) throw new Error('AndFS media exceeds playback size limit');
+    if (meta.media_size !== undefined && manifest.size !== meta.media_size) {
+      throw new Error('AndFS size does not match signed metadata');
+    }
+    return await files.get(meta.andfs, { signal });
+  } catch (error) {
+    signal?.throwIfAborted();
+    if (meta.type !== 'image' || !fetchFile) throw error;
+    const bytes = await fetchFile(meta.andfs, { source, signal, maxBytes });
+    if (!(bytes instanceof Uint8Array) || bytes.length > maxBytes ||
+        (meta.media_size !== undefined && bytes.length !== meta.media_size)) throw error;
+    // Stage untrusted bytes separately: never cache a gateway's response until
+    // rebuilding the complete manifest proves it matches the signed hash.
+    const staging = createAndFS({ store: memoryStore() });
+    const added = await staging.add(bytes, { signal });
+    if (added.manifestHash !== meta.andfs) throw new Error('Image does not match its AndFS hash');
+    await files.add(bytes, { signal });
+    return bytes;
   }
-  return await files.get(meta.andfs, { signal });
 }
 
 // Inline image URLs are inside the signed Markdown body. The fragment (or

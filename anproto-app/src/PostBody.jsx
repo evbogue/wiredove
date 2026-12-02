@@ -4,7 +4,7 @@ import { renderLegacyMedia } from '../../legacy-wiredove/client/ui/legacy-media.
 import { disposeMedia, renderAndFSMedia } from '../../legacy-wiredove/client/ui/media-render.js'
 import { andfsImageMetadata, andfsSource, attachmentDisplayBody, DEFAULT_MEDIA_MIME, isAndFSPlayableMedia } from '../../legacy-wiredove/client/andfs.js'
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
-import { fetchPeerMedia } from './peer-media'
+import { fetchConventionalImage, fetchPeerMedia } from './peer-media'
 import { resolvePeerImage } from './peer-sync'
 import { previewMediaStore } from './social'
 import { appendFormattedText } from '../../legacy-wiredove/client/ui/body.js'
@@ -12,7 +12,7 @@ import { mediaMime } from '../../legacy-wiredove/client/ui/hash-media.js'
 import { gitHref } from './git-route.js'
 
 let legacyStore
-const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, rootMargin: '0px' }
+const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, fetchFile: fetchConventionalImage, rootMargin: '0px' }
 
 function resolvePostLink(href) {
   const commit = /^#workspace\/git\/([A-Za-z0-9_-]{43})\/commit\?rev=([a-f0-9]{40})$/.exec(href)

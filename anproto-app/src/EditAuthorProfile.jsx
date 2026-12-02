@@ -3,12 +3,12 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { createProfileEditor } from '../../legacy-wiredove/client/ui/profile-editor.js'
 import { resolveImageSource } from '../../legacy-wiredove/client/ui/image-source.js'
-import { fetchPeerMedia } from './peer-media'
+import { fetchConventionalImage, fetchPeerMedia } from './peer-media'
 import { resolvePeerImage } from './peer-sync'
 import { previewMediaStore } from './social'
 import './profile-editor.css'
 
-const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia }
+const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, fetchFile: fetchConventionalImage }
 
 export function EditAuthorProfile({ initial, onSave, onCancel, onDraft, disabled, children }) {
   const [busy, setBusy] = useState(false)

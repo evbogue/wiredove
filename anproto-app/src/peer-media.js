@@ -1,8 +1,10 @@
-import { hash, MAX_MANIFEST, validHash } from '../../legacy-wiredove/vendor/andfs/andfs.js'
+import { createAndFS, hash, MAX_MANIFEST, validHash } from '../../legacy-wiredove/vendor/andfs/andfs.js'
+import { memoryStore } from '../../legacy-wiredove/vendor/andfs/stores.js'
 import { an } from '../../legacy-wiredove/vendor/anproto/an.js'
 import { previewMediaStore } from './social'
 
 const wiredoveMediaOrigin = 'https://wiredove.net'
+const anprotoMediaOrigin = 'https://anproto.com'
 export const maxLegacyImageBytes = 32 * 1024 * 1024
 export const legacyImage = /^data:image\/(?:png|jpe?g|gif|webp|avif|bmp);base64,/i
 const relayOrigins = new Map()
@@ -174,6 +176,30 @@ export async function fetchPeerMedia(url, { signal } = {}) {
   } catch {
     signal?.throwIfAborted()
     return new Response(null, { status: 404 })
+  } finally {
+    controller.abort()
+  }
+}
+
+// Conventional gateways serve the assembled file, not a content-addressed
+// block. The caller verifies the rebuilt AndFS manifest before caching it.
+export async function fetchConventionalImage(id, { source, signal, maxBytes }) {
+  if (!validHash(id)) return null
+  const origins = new Set([source])
+  if ([wiredoveMediaOrigin, anprotoMediaOrigin].includes(new URL(source).origin)) {
+    origins.add(wiredoveMediaOrigin)
+    origins.add(anprotoMediaOrigin)
+  }
+  const controller = new AbortController()
+  const scoped = AbortSignal.any([controller.signal, AbortSignal.timeout(15000), ...(signal ? [signal] : [])])
+  try {
+    return await Promise.any([...origins].map(async origin => {
+      const bytes = await readResponse(origin.replace(/\/$/, '') + '/media/' + id, scoped, maxBytes)
+      if (!bytes || (await createAndFS({ store: memoryStore() }).add(bytes, { signal: scoped })).manifestHash !== id) {
+        throw Error('Image unavailable or invalid')
+      }
+      return bytes
+    }))
   } finally {
     controller.abort()
   }

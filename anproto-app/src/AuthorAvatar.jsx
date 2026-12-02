@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { resolveImageSource, safeImageURL } from '../../legacy-wiredove/client/ui/image-source.js'
 import { isMessageHash } from '../../legacy-wiredove/client/protocol.js'
-import { fetchPeerMedia } from './peer-media'
+import { fetchConventionalImage, fetchPeerMedia } from './peer-media'
 import { resolvePeerImage } from './peer-sync'
 import { previewMediaStore } from './social'
 
-const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia }
+const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, fetchFile: fetchConventionalImage }
 
 export function AuthorAvatar({ name, image, className, fallbackClassName }) {
   const target = useRef(null)
