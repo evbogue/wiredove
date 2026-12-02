@@ -69,7 +69,7 @@ function WorkspaceToggle() {
 }
 
 export default function App() {
-  const hash = useHash()
+  const [hash, goBack] = useHash()
   const searchInput = useRef(null)
   useEffect(() => {
     searchInput.current.value = searchQuery(hash) ?? ''
@@ -181,8 +181,8 @@ export default function App() {
               <a href={siteApp ? "/" : "#"} aria-label="Home" title="Home"><Bird aria-hidden="true" /></a>
             </Button>
             {(socialTarget(hash) || peers) && (
-              <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
-                <a href="#" aria-label="Back to feed" title="Back to feed"><ArrowLeft aria-hidden="true" /></a>
+              <Button variant="ghost" size="icon" className="size-8 sm:size-10" onClick={goBack} aria-label="Back" title="Back">
+                <ArrowLeft aria-hidden="true" />
               </Button>
             )}
             <WorkspaceToggle />

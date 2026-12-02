@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 
 export function usePreference(key, fallback) {
@@ -10,22 +10,29 @@ export function usePreference(key, fallback) {
 
 export function useHash() {
   const [hash, setHash] = useState(() => location.hash.slice(1))
+  const goBack = useRef(() => { location.hash = '' })
   useEffect(() => {
     const previousRestoration = history.scrollRestoration
     history.scrollRestoration = 'manual'
     const positions = new Map()
     const stateKey = '__anprotoScrollEntry'
+    const previousKey = '__anprotoPreviousEntry'
     const newEntry = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`
     let entry = history.state?.[stateKey] || newEntry()
     history.replaceState({ ...history.state, [stateKey]: entry }, '')
     positions.set(entry, window.scrollY)
     let destination = null
+    goBack.current = () => {
+      if (positions.has(history.state?.[previousKey])) history.back()
+      else location.hash = ''
+    }
     const savePosition = () => positions.set(entry, window.scrollY)
     const onPopState = event => {
       const next = event.state?.[stateKey]
       destination = next && positions.has(next) ? positions.get(next) : 0
+      const previous = entry
       entry = next || newEntry()
-      if (!next) history.replaceState({ ...history.state, [stateKey]: entry }, '')
+      if (!next) history.replaceState({ ...history.state, [stateKey]: entry, [previousKey]: previous }, '')
     }
     const update = () => {
       const hash = location.hash
@@ -57,5 +64,5 @@ export function useHash() {
       document.removeEventListener('click', onClick)
     }
   }, [])
-  return hash
+  return [hash, () => goBack.current()]
 }
