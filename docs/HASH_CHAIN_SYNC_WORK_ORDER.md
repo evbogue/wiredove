@@ -31,6 +31,10 @@ These are source observations at `ceeb18f`, not a live production audit:
 
 The inventory is therefore used for initial and incremental site discovery, cached feed and profile reconstruction, and server-side public views; replacing it has broad user-visible effects. Peer sync is a useful starting point, not a drop-in complete replacement. Measure actual production client versions and usage, and enumerate all consumers before removing an endpoint or checkpoint.
 
+## Future research: fork repair
+
+If forks become a practical problem, investigate an author-signed merge record referencing multiple heads, along with multi-device publishing and how older readers would interpret it. Existing signed records must never be rewritten to repair a fork. This research is not a prerequisite for the current work: sync must discover and retain all known valid branches without discarding them, whether or not a merge convention exists.
+
 ## Design and implementation
 
 1. Document the actual protocol contract and inventory of record producers and consumers, including legacy, ANBot, Git and non-post records. Measure coverage of valid previous links, missing predecessors, separate roots, forks, unavailable content and mismatched authors on consistent, privacy-preserving snapshots. Identify which records cannot be reached from current heads. Do not infer completeness from equal record counts or the latest timestamp.
