@@ -10,6 +10,7 @@ let generation = 0
 let primaryRelay = null
 const connections = new Map()
 const HTTP_POLL_INTERVAL_MS = 5000
+const WS_CONNECT_TIMEOUT_MS = 10000
 const RECENT_LATEST_WINDOW_MS = 24 * 60 * 60 * 1000
 const INCOMING_BATCH_CONCURRENCY = adaptiveConcurrency({ base: 6, min: 2, max: 10, type: 'network' })
 const pollHistory = new Map()
@@ -161,18 +162,42 @@ const pollHttp = async state => {
 }
 
 const sendHttp = async (msg, state = connections.get(primaryRelay)) => {
-  if (!state || state.readOnly) return
+  if (!state || state.readOnly) return false
   const signal = state.abort.signal
   try {
     const response = await perfMeasure('net.http.send', () => fetch(new URL('/gossip', state.baseUrl), {
       signal: AbortSignal.any([signal, AbortSignal.timeout(5000)]), method: 'POST',
       headers: { 'Content-Type': 'text/plain' }, body: msg,
     }))
-    if (!response.ok) return
+    if (!response.ok) return false
     const data = await response.json()
     if (!signal.aborted) await processIncomingBatch(data.messages, state)
+    return !signal.aborted
   } catch (err) {
     if (!signal.aborted) console.warn('http gossip send failed', err)
+    return false
+  }
+}
+
+// Keep exact outgoing bytes until the relay accepts them. The network queue
+// does not await its senders, so retries belong to each relay connection.
+const flushHttp = async state => {
+  if (state.sending || state.abort.signal.aborted) return
+  clearTimeout(state.sendTimer)
+  state.sendTimer = null
+  state.sending = true
+  try {
+    while (state.outbox.size && !state.abort.signal.aborted) {
+      const msg = state.outbox.values().next().value
+      if (!await sendHttp(msg, state)) break
+      state.outbox.delete(msg)
+    }
+  } finally {
+    state.sending = false
+    if (state.outbox.size && !state.abort.signal.aborted) {
+      state.sendTimer = setTimeout(() => void flushHttp(state), state.sendDelay)
+      state.sendDelay = Math.min(state.sendDelay * 2, 60000)
+    } else state.sendDelay = 1000
   }
 }
 
@@ -188,7 +213,12 @@ export const getRelayStatus = (url = primaryRelay) => {
 
 export const sendWs = async (msg) => {
   deliverWs(msg)
-  await Promise.all([...connections.values()].filter(state => !isWsOpen(state.socket)).map(state => sendHttp(msg, state)))
+  await Promise.all([...connections.values()].filter(state => !state.readOnly && !isWsOpen(state.socket)).map(async state => {
+    // Hash lookups are ephemeral; signed records and content need retry.
+    if (isHash(msg)) return sendHttp(msg, state)
+    state.outbox.add(msg)
+    return flushHttp(state)
+  }))
 }
 
 export const hasWs = () => [...connections.values()].some(state => !state.readOnly)
@@ -240,6 +270,7 @@ export const makeWs = async (pub, { waitForReady = true, catchUp = false, catchU
   const state = {
     delayMs: 1000, timer: null, socket: null, abort: new AbortController(),
     baseUrl: toHttpBase(pub), catchUp, catchUpDelay, readOnly, acceptBlob, history: pollHistory.get(pub), polling: 'Waiting', pollTimer: null,
+    outbox: new Set(), sending: false, sendTimer: null, sendDelay: 1000, connectTimer: null,
   }
   connections.set(pub, state)
   const active = () => connections.get(pub) === state
@@ -255,10 +286,19 @@ export const makeWs = async (pub, { waitForReady = true, catchUp = false, catchU
 
   const connectWs = () => {
     if (!active()) return
-    const ws = new WebSocket(pub)
+    let ws
+    try { ws = new WebSocket(pub) }
+    catch {
+      scheduleReconnect()
+      return
+    }
     state.socket = ws
+    state.connectTimer = setTimeout(() => {
+      if (active() && state.socket === ws && ws.readyState === WebSocket.CONNECTING) ws.close()
+    }, WS_CONNECT_TIMEOUT_MS)
 
     ws.onopen = async () => {
+      clearTimeout(state.connectTimer)
       if (!active()) { ws.close(); return }
       pubs.add(ws)
       state.delayMs = 1000
@@ -293,6 +333,7 @@ export const makeWs = async (pub, { waitForReady = true, catchUp = false, catchU
     }
 
     ws.onclose = () => {
+      clearTimeout(state.connectTimer)
       pubs.delete(ws)
       if (state.socket === ws) state.socket = null
       if (!pubs.size) wsReady = createWsReadyPromise()
@@ -319,6 +360,8 @@ export const stopWs = pub => {
   state.abort.abort()
   clearTimeout(state.pollTimer)
   clearTimeout(state.timer)
+  clearTimeout(state.sendTimer)
+  clearTimeout(state.connectTimer)
   const ws = state.socket
   if (ws) {
     pubs.delete(ws)

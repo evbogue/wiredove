@@ -9,7 +9,7 @@ const stubs = {
 }
 
 export async function resolve(specifier, context, nextResolve) {
-  if (context.parentURL?.endsWith('legacy-wiredove/gossip.js') && stubs[specifier]) {
+  if ((context.parentURL?.endsWith('legacy-wiredove/gossip.js') || context.parentURL?.endsWith('legacy-wiredove/websocket.js')) && stubs[specifier]) {
     return { url: new URL(stubs[specifier], import.meta.url).href, shortCircuit: true }
   }
   return nextResolve(specifier, context)

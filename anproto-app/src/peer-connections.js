@@ -9,7 +9,7 @@ export const defaultRelay = document.querySelector('meta[name="apds-relay"]')?.c
 const relayPreference = 'wiredove-shadcn:default-relay-enabled'
 const roomPreference = 'wiredove-shadcn:trystero-enabled'
 let startup
-let stopHeadDiscovery
+const stopHeadDiscovery = new Map()
 let detachMediaRoom
 
 function defaultEnabled(key) {
@@ -24,7 +24,8 @@ function savePreference(key, enabled) {
 
 async function updateRelay(url, enabled, beforePoll) {
   if (!enabled) {
-    if (url === defaultRelay) { stopHeadDiscovery?.(); stopHeadDiscovery = undefined }
+    stopHeadDiscovery.get(url)?.()
+    stopHeadDiscovery.delete(url)
     setMediaRelay(url, false)
     stopWs(url)
     return
@@ -35,7 +36,7 @@ async function updateRelay(url, enabled, beforePoll) {
   try {
     await makeWs(url, { waitForReady: false, catchUp: false, startNow: true, beforePoll, acceptBlob: acceptPeerBlob })
     setMediaRelay(url, true)
-    if (url === defaultRelay && !stopHeadDiscovery) stopHeadDiscovery = await primePeerFeed(url)
+    if (!stopHeadDiscovery.has(url)) stopHeadDiscovery.set(url, await primePeerFeed(url))
   } catch (error) {
     stopWs(url)
     throw error
