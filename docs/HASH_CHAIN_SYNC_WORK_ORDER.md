@@ -1,4 +1,18 @@
-# Work order — Replace relay-local feed cursors with hash-chain sync
+# PRIORITY work order — Decouple peer sync and replace relay-local cursors
+
+**Priority: address before relay consolidation or any cutover that changes the backing inventory.** This is an architectural correctness issue for a distributed social network, not just a deployment inconvenience.
+
+## Why this matters
+
+The current site client stores a numeric position in one relay's arrival-ordered inventory and sends that position back on later reads. Another relay can hold the same signed records in a different order. Resuming the old number against it can silently omit records, leaving an apparently healthy but incomplete feed. A relay replacement, restore, rebuild, failover, or independent replication can therefore change what a client sees. The existing peer path may recover some records, but its completeness is not established.
+
+This coupling makes a relay's private storage order part of the client's understanding of history. It undermines portability and peer independence, and makes operational changes capable of causing invisible data loss from a reader's view. The records are not necessarily deleted; the client may simply never discover them. The same principle applies to synchronization among peers: no peer's private ordering or cursor may become an unqualified network-wide checkpoint.
+
+## Distributed design requirement
+
+The client is an independent peer. It owns its verified records, author and chain state, outstanding gaps, synchronization decisions and presentation order. It verifies signatures, hashes, authors and links itself; it merges, deduplicates and reconciles records received from any available peer. A relay can store, transport, index and suggest records or heads, but its order, claims of completeness and continued availability must not be the authority for client history. No particular server or other peer is required to preserve a client's interpretation of records already obtained.
+
+Apply this independence to all peer-to-peer synchronization, not only the site feed. Peers may use local cursors as scoped transport optimizations, provided those cursors are never interpreted as portable history or completeness and losing one cannot silently skip records. Discovery still requires reaching peers that have the relevant data: no design can guarantee finding a record unavailable from every reachable peer. Specify how discovery, multiple sources, offline operation, gaps and reconciliation expose that limit rather than pretending one relay has complete knowledge.
 
 ## Goal and scope
 
