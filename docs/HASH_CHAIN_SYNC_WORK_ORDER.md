@@ -61,3 +61,43 @@ If forks become a practical problem, investigate an author-signed merge record r
 - Test failed pages and hash requests, interrupted replay, disk failures, browser and service restarts, concurrent writes, cache migration, partial data and retry. No committed checkpoint may imply records are durable when they are not.
 - Browser tests cover initial render and loading/error states, incremental updates, stable scrolling and pagination, author pages, profiles, replies, edits, Git cards, moderation, cached first page and offline recovery. Verify the legacy app and embeds, Ev's author view, public shares and notifications, and media links. Check representative large histories for responsiveness and network cost.
 - Verify old and new clients during staged rollout, APDS writes and exact lookup, relay replication and Git announcements. Use isolated identities and backends for writes. Record data coverage, exceptions, rollout and rollback steps; do not retire the inventory, relay or stores until consumers and retained history are accounted for.
+
+## Baseline regression harness
+
+With Node 22+ and a sibling APDS checkout prepared with `npm ci`, run from
+Wiredove:
+
+```sh
+node anproto-app/scripts/measure-sync.mjs ../apds 200 5
+```
+
+The script starts two independent loopback APDS processes with temporary
+stores and disabled peering. It writes a signed chain through the app's
+APDS adapter, gives the second relay a different arrival order and one
+additional record, and checks replay against the exact signed fixture.
+It measures archive response bytes, pages, client verification attempts,
+time through the first verified archive page, and total reader time.
+These are loopback archive measurements. Browser rendering, relay resource
+usage, network latency, and candidate measurements require separate runs.
+A cold reader starts from an empty checkpoint against an already-running
+relay.
+
+The initial run used Wiredove `9fafef1` and APDS `ac16ce1`. Across five
+runs with 200 fixture records, resuming the first relay's cursor against
+the second omitted the additional record each time. Resetting and replaying
+recovered all 200 exact records but transferred 74,363 response bytes and
+reverified all 200. Median reset replay was about 2.5 seconds on that
+runner. Use the same fixture and runner for comparisons before drawing
+performance conclusions.
+
+Start the candidate with a verified-record ingest boundary shared by live
+updates and local rebuilds. Signature-first arrivals remain pending until
+the corresponding body is validated. A valid same-author child supersedes
+its parent as a tip only after both records and the record-type-specific
+link are verified. Treat the index as rebuildable and the exact signed
+records as durable source data. Each relay owns its index and each reader
+owns its verified IDs, pending gaps, and any peer-scoped resume tokens.
+A relay's restart, replacement, or empty response must not erase reader
+progress. Compare candidate discovery to the independently signed fixture
+manifest and compare its index to a full-scan test oracle before wiring
+it into either app.
