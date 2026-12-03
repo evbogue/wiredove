@@ -68,7 +68,11 @@ export function createImagePopover({ document: doc = globalThis.document, getIma
     previous.disabled = request.index === 0;
     next.disabled = request.index === request.images.length - 1;
     counter.textContent = `${request.index + 1} of ${request.images.length}`;
-    caption.textContent = item.title || '';
+    // Most composers write ![caption](url) without a separate Markdown title.
+    // Keep the descriptive alt text on the image and prefer an explicit caption.
+    const captionText = item.title?.trim() || item.alt?.trim() || '';
+    caption.textContent = captionText;
+    caption.hidden = !captionText;
     const href = safeLinkURL(item.link);
     original.hidden = !href;
     if (href) original.href = href;
