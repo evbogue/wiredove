@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { makeWs, sendWs, stopNetwork, getRelayStatus } from '../websocket.js'
 
-test('blocked WebSocket falls back to HTTP and retries exact outgoing bytes', async t => {
+test('HTTP fallback preserves backoff, outgoing order and exact bytes', async t => {
   const originalFetch = globalThis.fetch
   const OriginalWebSocket = globalThis.WebSocket
   const sent = []
@@ -26,7 +26,10 @@ test('blocked WebSocket falls back to HTTP and retries exact outgoing bytes', as
   await makeWs(relay, { waitForReady: false, waitForInitialPoll: true })
   assert.equal(getRelayStatus(relay).polling, 'Active')
   const body = 'signed fixture bytes'
+  const second = 'another signed fixture'
   await sendWs(body)
+  await sendWs(second)
+  assert.deepEqual(sent, [body], 'new outgoing bytes should not bypass retry backoff')
   await new Promise(resolve => setTimeout(resolve, 1200))
-  assert.deepEqual(sent, [body, body])
+  assert.deepEqual(sent, [body, body, second])
 })

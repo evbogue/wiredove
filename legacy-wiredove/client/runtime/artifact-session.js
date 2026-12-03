@@ -101,7 +101,7 @@ export const createArtifactSession = ({ protocol, store, endpoint, anbotSocial =
     pending, flush, ingest,
     subscribe(listener) { listeners.add(listener); return () => listeners.delete(listener) },
     get error() { return lastError },
-    async publish(body, metadata = {}) {
+    async publish(body, metadata = {}, onStaged) {
       if ((await pending()).length) throw Error('Retry the pending publication before signing another post.')
       const keypair = await protocol.keypair()
       if (!keypair) throw Error('Create or import an identity first.')
@@ -128,6 +128,10 @@ export const createArtifactSession = ({ protocol, store, endpoint, anbotSocial =
       // The outbox is durable before author-chain state, ingestion or delivery.
       await store.set('outbox', [record])
       await protocol.put('previous', record.id)
+      if (onStaged) {
+        // Rendering is best-effort; a UI callback must never block delivery.
+        try { await onStaged(record) } catch { /* Already durable in the outbox. */ }
+      }
       try { return await deliver(record) }
       catch (error) { return { ...record, saved: true, relayed: false, error: error.message } }
     },

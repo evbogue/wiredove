@@ -227,8 +227,8 @@ async function openWriter(hosted) {
 export async function pendingPost(hosted) {
   const [record] = await identityStore(hosted).get('outbox') || []
   if (!record) return false
-  const { edit, reply } = await yaml.parse(record.content)
-  return { postId: edit || reply || null }
+  const { edit } = await yaml.parse(record.content)
+  return { postId: edit || record.id }
 }
 
 let localFiles
@@ -350,7 +350,7 @@ async function saveAttachments(attachments, store, author) {
   return { images: images.join('\n'), playable }
 }
 
-export async function publishPost(hosted, expectedKey, body, name, metadata = {}, editAuthor, attachments = []) {
+export async function publishPost(hosted, expectedKey, body, name, metadata = {}, editAuthor, attachments = [], onStaged) {
   return navigator.locks.request(databaseName(hosted), async () => {
     const { apds, session, store } = await openWriter(hosted)
     const author = await apds.pubkey()
@@ -367,7 +367,7 @@ export async function publishPost(hosted, expectedKey, body, name, metadata = {}
       body = [body, images, playable?.media_url].filter(Boolean).join('\n\n')
       if (playable) metadata = { ...metadata, ...playable }
     }
-    return session.publish(body, { ...metadata, ...(name ? { name } : {}) })
+    return session.publish(body, { ...metadata, ...(name ? { name } : {}) }, onStaged)
   })
 }
 

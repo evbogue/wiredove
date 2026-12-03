@@ -48,21 +48,23 @@ function ComposerAction({ label, icon: Icon, ...props }) {
 
 const emptyPosts = []
 const emptyThread = { rows: [], path: new Set() }
+const newestFirst = (a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id)
 
-function usePageablePosts({ searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts }) {
+function usePageablePosts({ searching, posts, edits, blocked, needle, routeKind, recentReady, followingAuthors, localIds, authorBlocked, authorPosts }) {
   return useMemo(() => {
     if (searching) return posts.filter(post => {
       const latest = edits.get(post.id)?.[0] || post
       return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
     })
-    if (!routeKind && recentReady) {
-      return posts.filter(post => !blocked(post.author) && (!following || follows.has(post.author)))
+    if (!routeKind) {
+      return posts.filter(post => (recentReady || localIds.has(post.id))
+        && !blocked(post.author) && (!followingAuthors || followingAuthors.has(post.author)))
     }
     return routeKind === 'author' && !authorBlocked ? authorPosts : emptyPosts
-  }, [searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts])
+  }, [searching, posts, edits, blocked, needle, routeKind, recentReady, followingAuthors, localIds, authorBlocked, authorPosts])
 }
 
-function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId }) {
+function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies, searching, byId }) {
   return useMemo(() => {
     const visiblePosts = target ? threadRows.map(row => row.post) : visiblePage
     const visibleIds = new Set(visiblePosts.filter(post => post && !blocked(post.author)).map(post => post.id))
@@ -70,7 +72,7 @@ function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies,
     const placedInline = new Set()
     const repliesByParent = new Map()
     for (const reply of sentReplies) {
-      if (searching || (!routeKind && following)) break
+      if (searching) break
       const parentId = replyParentId(reply)
       if (!visibleIds.has(parentId) || blocked(reply.author)
           || (target && (visibleIds.has(reply.id) || threadIds.has(parentId)))) continue
@@ -82,7 +84,7 @@ function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies,
     }
     const virtualPage = placedInline.size ? visiblePage.filter(post => !placedInline.has(post.id)) : visiblePage
     return { virtualPage, visibleIds, repliesByParent }
-  }, [target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId])
+  }, [target, threadRows, visiblePage, blocked, sentReplies, searching, byId])
 }
 
 export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name, onNameChange, identity, onIdentityChange, onOwnProfileChange, draft, setDraft, composer, profileSetup, onChooseKey, composerOpen, setComposerOpen, composeTrigger }) {
@@ -96,6 +98,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   const [notice, setNotice] = useState(null)
   const [expandedBranches, setExpandedBranches] = useState(() => new Set())
   const [localPost, setLocalPost] = useState(null)
+  const [sentPosts, setSentPosts] = useState([])
   const [localProfile, setLocalProfile] = useState(null)
   const [sentReplies, setSentReplies] = useState([])
   const [feedError, setFeedError] = useState('')
@@ -120,6 +123,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   const { follows, choose } = useFollows(identity)
   const [view, setView] = useState('Everyone')
   const following = Boolean(identity) && view === 'Following'
+  const followingAuthors = useMemo(() => following ? new Set([identity, ...follows]) : null, [following, identity, follows])
   const [policy, setPolicy] = usePreference('message-moderation', '{}')
   const actionField = useRef(null)
   const replyTrigger = useRef(null)
@@ -132,8 +136,8 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
 
   const firstPageAuthors = useRef(null)
   useLayoutEffect(() => {
-    firstPageAuthors.current = following && !hash && follows.size ? follows : null
-  }, [following, follows, hash])
+    firstPageAuthors.current = hash ? null : followingAuthors
+  }, [followingAuthors, hash])
 
   useEffect(() => {
     void startPeerSync(() => firstPageAuthors.current).catch(() => {})
@@ -150,13 +154,11 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
       if (!byId.has(post.id) && isFeedPost(post.parsed)) byId.set(post.id, post)
     }
     const archived = new Set(byId.keys())
-    const synchronized = [...byId.values()]
-      .sort((a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id))
-    const confirmed = sentReplies.filter(post => !archived.has(post.id)).reverse()
-    const local = localPost && isFeedPost(localPost.parsed) && !archived.has(localPost.id) && !confirmed.some(post => post.id === localPost.id)
-      ? [localPost] : []
-    return indexMessages([...local, ...confirmed, ...synchronized])
-  }, [feed.posts, gitPosts, localPost, peerPosts, sentReplies])
+    const local = [...sentPosts, ...sentReplies].filter(post => !archived.has(post.id))
+    if (localPost && isFeedPost(localPost.parsed) && !archived.has(localPost.id) && !local.some(post => post.id === localPost.id)) local.push(localPost)
+    // Keep newly staged cards ahead of remote arrivals and dedupe when synced.
+    return indexMessages([...local.sort(newestFirst), ...[...byId.values()].sort(newestFirst)])
+  }, [feed.posts, gitPosts, localPost, peerPosts, sentPosts, sentReplies])
   const authors = useMemo(() => new Set([...feed.authors, ...gitPosts.map(post => post.author), ...peerPosts.map(post => post.author)]), [feed.authors, gitPosts, peerPosts])
   const profiles = useMemo(() => {
     const merged = new Map(feed.profiles)
@@ -221,14 +223,14 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   const routeKind = route?.kind
   const authorBlocked = routeKind === 'author' && blocked(route.id)
   const { posts, edits, byId } = messages
+  const localIds = useMemo(() => new Set([...sentPosts, ...sentReplies].map(post => post.id).concat(localPost?.id || [])), [sentPosts, sentReplies, localPost])
   const pageablePosts = usePageablePosts({
-    searching, posts, edits, blocked, needle, routeKind, recentReady, following, follows, authorBlocked, authorPosts,
+    searching, posts, edits, blocked, needle, routeKind, recentReady, followingAuthors, localIds, authorBlocked, authorPosts,
   })
-  const localIds = useMemo(() => new Set([...sentReplies.map(post => post.id), localPost?.id]), [sentReplies, localPost])
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
     usePostPages(pageablePosts, { view: pagedView, active, localIds })
   const { virtualPage, visibleIds, repliesByParent } = useVirtualPage({
-    target, threadRows, visiblePage, blocked, sentReplies, searching, routeKind, following, byId,
+    target, threadRows, visiblePage, blocked, sentReplies, searching, byId,
   })
   const statusTarget = pending?.postId || notice?.postId
   const inlineStatus = statusTarget && visibleIds.has(statusTarget)
@@ -363,15 +365,26 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     return () => { active = false }
   }, [identity])
 
+  const rememberPublication = useCallback(post => {
+    setLocalPost(post)
+    if (post.parsed.edit || !isFeedPost(post.parsed)) return
+    const parent = replyParentId(post)
+    const remember = previous => previous.some(row => row.id === post.id) ? previous : [...previous.slice(-19), post]
+    if (parent) {
+      setSentReplies(remember)
+      setExpandedBranches(previous => previous.has(parent) ? previous : new Set(previous).add(parent))
+    } else setSentPosts(remember)
+  }, [])
+
   useEffect(() => {
     if (readOnly) return
     let active = true
-    readPendingPublication(hosted).then(post => { if (active) setLocalPost(post) }).catch(() => {})
+    readPendingPublication(hosted).then(post => { if (active && post) rememberPublication(post) }).catch(() => {})
     pendingPost(hosted).then(value => { if (active) setPending(value) }).catch(error => {
       if (active) setNotice({ message: error.message })
     })
     return () => { active = false }
-  }, [readOnly])
+  }, [readOnly, rememberPublication])
 
   useEffect(() => {
     if (waitingForIdentity) return
@@ -512,7 +525,16 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         : context?.recipient ? { replyto: context.recipient } : {}
       const result = retry
         ? await retryPost(hosted)
-        : await publishPost(hosted, identity, body.trim(), name.trim(), metadata, editing ? post.author : undefined, attachments)
+        : await publishPost(hosted, identity, body.trim(), name.trim(), metadata, editing ? post.author : undefined, attachments, async record => {
+          const local = await readLocalPost(record)
+          rememberPublication(local)
+          setPending({ postId: editing ? post.id : local.id, sending: true })
+          if (context) setComposition(null)
+          else {
+            setComposerOpen(false)
+            if (!route) window.scrollTo({ top: 0 })
+          }
+        })
       if (!retry) {
         setReview(null)
         if (context) {
@@ -528,17 +550,13 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         onIdentityChange(result.signature.slice(0, 44))
       }
       const waiting = result?.relayed === false
-      setPending(waiting ? { postId: post?.id || null } : false)
+      setPending(waiting ? { postId: editing ? post.id : result.id } : false)
+      if (waiting && result.error) setNotice({ message: result.error, postId: editing ? post.id : result.id })
       if (!context && !waiting) setComposerOpen(false)
       setAttempt(n => n + 1)
       if (result) {
         const local = await readLocalPost(result).catch(() => null)
-        if (local) setLocalPost(local)
-        if (local && !local.parsed.edit && replyParentId(local)) {
-          const reply = local
-          setSentReplies(previous => previous.some(post => post.id === reply.id) ? previous : [...previous, reply])
-          setExpandedBranches(previous => new Set(previous).add(replyParentId(reply)))
-        }
+        if (local) rememberPublication(local)
         const target = result.target || (editing ? post.id : result.id)
         if (!waiting) {
           if (online) announcePeerPost(result)
@@ -642,10 +660,10 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         {pending && (
           <Alert role="status">
             <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-              <span>Saved on this device. Delivery pending.</span>
-              <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => submit(null, true)}>
+              <span>{pending.sending || busy === 'retry' ? 'Sending…' : 'Saved on this device. Delivery pending.'}</span>
+              {!pending.sending && <Button type="button" size="sm" variant="outline" disabled={Boolean(busy)} onClick={() => submit(null, true)}>
                 {busy === 'retry' ? 'Retrying…' : 'Retry delivery'}
-              </Button>
+              </Button>}
             </AlertDescription>
           </Alert>
         )}
@@ -787,7 +805,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : following ? (follows.size ? 'No posts from people you follow yet' : 'Choose people to start your Following feed') : 'No posts yet'}</EmptyTitle>
+            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : following ? (follows.size ? 'No posts from you or people you follow yet' : 'No posts from you yet') : 'No posts yet'}</EmptyTitle>
             {route && !searching && route.kind !== 'author' && <EmptyDescription>This ID was not found in the current feed source.</EmptyDescription>}
           </EmptyHeader>
         </Empty>

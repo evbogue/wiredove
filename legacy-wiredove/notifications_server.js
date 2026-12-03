@@ -3,6 +3,10 @@ import defaultWebpush from 'web-push'
 import * as fs from 'node:fs/promises'
 import { env } from 'node:process'
 import { serverProtocol as apds } from './server/protocol.js'
+import { andfsImageMetadata } from './client/andfs.js'
+
+const notificationLifetimeMs = 300000
+const maxPendingRelaySignatures = 128
 
 const DEFAULTS = {
   dataDir: './data',
@@ -105,6 +109,19 @@ async function parsePostText(text) {
     name: name || undefined,
     body: body || undefined,
   }
+}
+
+// Allow only hash-addressed photos served by the notification's own site.
+function pushAvatarPaths(image) {
+  if (typeof image !== 'string' || !image.trim()) return []
+  const value = image.trim()
+  if (/^[A-Za-z0-9+/]{43}=$/.test(value)) {
+    const hash = value.slice(0, 43).replaceAll('+', '-').replaceAll('/', '_')
+    return ['/media/' + hash, '/blobs/' + encodeURIComponent(value)]
+  }
+  if (/^[A-Za-z0-9_-]{43}$/.test(value)) return ['/media/' + value]
+  const meta = andfsImageMetadata(value, 'https://wiredove.net')
+  return meta ? ['/media/' + meta.andfs] : []
 }
 
 function formatPushTitle(name, author) {
@@ -475,9 +492,9 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     const opened = await apds.open(signature)
     if (!/^\d{13}/.test(opened) || opened.slice(13) !== await apds.hash(content) || id !== await apds.hash(signature)) return
     const timestamp = Number(opened.slice(0, 13))
-    const expiresAt = timestamp + 300000
+    const expiresAt = timestamp + notificationLifetimeMs
     const post = await apds.parseYaml(content)
-    if (post?.edit || (!post?.body?.trim() && !post?.media_url)) return
+    if (!post || post.edit || (!(typeof post.body === 'string' && post.body.trim()) && !post.media_url)) return
     return serialize(async () => {
       const now = Date.now()
       if (timestamp > now || expiresAt <= now) return
@@ -493,6 +510,7 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
         hash: id, expiresAt,
         title: summarizeText(typeof post.name === 'string' ? post.name : '', 60) || signature.slice(0, 10),
         body: summarizeText(post.body, 120) || 'Shared media',
+        avatarPaths: pushAvatarPaths(post.image),
       })
       await sendPayloadToSubscriptions(payload, true, expiresAt)
     })
@@ -518,23 +536,46 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     return undefined
   }
 
-  async function recordsFromRelayMessages(messages) {
+  async function recordsFromRelayMessages(messages, pending, lookedUp) {
     const contents = new Map()
-    const signatures = []
-    for (const message of messages) {
-      if (typeof message !== 'string' || !message) continue
+    const signatures = new Map()
+    const now = Date.now()
+    for (const message of [...pending, ...messages]) {
+      if (typeof message !== 'string' || !message || signatures.has(message)) continue
       const opened = await apds.open(message)
-      if (/^\d{13}[A-Za-z0-9+/]{43}=$/.test(opened || '')) signatures.push({ signature: message, opened })
-      else contents.set(await apds.hash(message), message)
+      if (/^\d{13}[A-Za-z0-9+/]{43}=$/.test(opened || '')) {
+        const timestamp = Number(opened.slice(0, 13))
+        if (timestamp <= now && timestamp + notificationLifetimeMs > now) {
+          signatures.set(message, { contentHash: opened.slice(13), timestamp })
+        }
+      } else {
+        contents.set(await apds.hash(message), message)
+      }
+    }
+    // Resolve each missing hash at most once per poll, with bounded parallel I/O.
+    const hashes = [...new Set([...signatures.values()].map(item => item.contentHash))]
+      .filter(hash => !contents.has(hash) && !lookedUp.has(hash))
+      .slice(0, Math.max(0, maxPendingRelaySignatures - lookedUp.size))
+    for (let index = 0; index < hashes.length; index += 8) {
+      await Promise.all(hashes.slice(index, index + 8).map(async hash => {
+        lookedUp.set(hash, await lookupRelayMessage(hash))
+      }))
     }
     const records = []
-    for (const { signature, opened } of signatures) {
-      const contentHash = opened.slice(13)
-      const content = contents.get(contentHash) ?? await lookupRelayMessage(contentHash)
-      if (content === undefined) continue
+    const unresolved = []
+    for (const [signature, { contentHash, timestamp }] of signatures) {
+      const content = contents.get(contentHash) ?? lookedUp.get(contentHash)
+      if (content === undefined) {
+        unresolved.push({ signature, timestamp })
+        continue
+      }
       records.push({ id: await apds.hash(signature), signature, content })
     }
-    return records
+    // The signature can arrive pages or polls before its content, even outside
+    // the overlap window. Keep only a bounded set of still-notifiable records.
+    const nextPending = unresolved.sort((a, b) => b.timestamp - a.timestamp)
+      .slice(0, maxPendingRelaySignatures).map(item => item.signature)
+    return { records, pending: nextPending }
   }
 
   let relayPoll = null
@@ -542,18 +583,22 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     if (relayPoll) return relayPoll
     relayPoll = (async () => {
       const state = await readJsonFile(settings.relayStateFile, {})
-      let cursor = Number.isSafeInteger(state.cursor) && state.cursor > 0 ? state.cursor : Date.now() - 300000
+      let cursor = Number.isSafeInteger(state.cursor) && state.cursor > 0 ? state.cursor : Date.now() - notificationLifetimeMs
       let since = Math.max(0, cursor - settings.relayPollOverlapMs)
       let seen = 0
+      const lookedUp = new Map()
+      let pending = Array.isArray(state.pending) ? state.pending.slice(0, maxPendingRelaySignatures) : []
       for (let page = 0; page < 20; page++) {
         const data = await relayRequest('/gossip/poll?since=' + encodeURIComponent(since))
         const messages = Array.isArray(data?.messages) ? data.messages : []
         const nextSince = Number.isSafeInteger(data?.nextSince) ? data.nextSince : since
-        const records = await recordsFromRelayMessages(messages)
+        const result = await recordsFromRelayMessages(messages, pending, lookedUp)
+        const { records } = result
+        pending = result.pending
         seen += records.length
         for (const record of records) await confirmPost(record)
         cursor = Math.max(cursor, nextSince)
-        await writeJsonFile(settings.relayStateFile, { cursor, updatedAt: new Date().toISOString() })
+        await writeJsonFile(settings.relayStateFile, { cursor, pending, updatedAt: new Date().toISOString() })
         if (!messages.length || nextSince <= since) break
         since = nextSince
       }
