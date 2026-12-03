@@ -12,6 +12,8 @@ const DEFAULTS = {
   vapidSubject: 'mailto:ops@wiredove.net',
   pushIconUrl: 'https://wiredove.net/dovepurple_sm.png',
   feedRowsUpstream: 'https://pub.wiredove.net',
+  relayPollIntervalMs: 0,
+  relayPollOverlapMs: 60000,
 }
 
 async function readJsonFile(path, fallback) {
@@ -238,8 +240,16 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     vapidSubject: env.VAPID_SUBJECT ?? DEFAULTS.vapidSubject,
     pushIconUrl: env.PUSH_ICON_URL ?? DEFAULTS.pushIconUrl,
     feedRowsUpstream: env.FEED_ROWS_UPSTREAM ?? DEFAULTS.feedRowsUpstream,
+    relayUrl: env.NOTIFICATIONS_RELAY_URL,
+    relayPollIntervalMs: env.NOTIFICATIONS_RELAY_POLL_MS,
+    relayPollOverlapMs: env.NOTIFICATIONS_RELAY_POLL_OVERLAP_MS,
+    fetchImpl: fetch,
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
   }
+  settings.relayUrl = settings.relayUrl || settings.feedRowsUpstream
+  settings.relayPollIntervalMs = Math.max(0, Number(settings.relayPollIntervalMs) || 0)
+  settings.relayPollOverlapMs = Math.max(0, Number(settings.relayPollOverlapMs ?? DEFAULTS.relayPollOverlapMs) || 0)
+  settings.relayStateFile = settings.relayStateFile || settings.dataDir + '/notification-relay-state.json'
 
   await fs.mkdir(settings.dataDir, { recursive: true })
 
@@ -487,8 +497,89 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
       await sendPayloadToSubscriptions(payload, true, expiresAt)
     })
   }
+  async function relayRequest(path, init = {}) {
+    const url = new URL(path, settings.relayUrl)
+    if (!['http:', 'https:'].includes(url.protocol)) throw Error('Notification relay URL must be HTTP or HTTPS')
+    const response = await settings.fetchImpl(url, {
+      cache: 'no-store', redirect: 'error', signal: AbortSignal.timeout(10000), ...init,
+    })
+    if (!response.ok) throw Error('Notification relay returned HTTP ' + response.status)
+    return response.json()
+  }
+
+  async function lookupRelayMessage(hash) {
+    const data = await relayRequest('/gossip', {
+      method: 'POST', headers: { 'content-type': 'text/plain' }, body: hash,
+    })
+    const messages = Array.isArray(data?.messages) ? data.messages : []
+    for (const message of messages) {
+      if (typeof message === 'string' && await apds.hash(message) === hash) return message
+    }
+    return undefined
+  }
+
+  async function recordsFromRelayMessages(messages) {
+    const contents = new Map()
+    const signatures = []
+    for (const message of messages) {
+      if (typeof message !== 'string' || !message) continue
+      const opened = await apds.open(message)
+      if (/^\d{13}[A-Za-z0-9+/]{43}=$/.test(opened || '')) signatures.push({ signature: message, opened })
+      else contents.set(await apds.hash(message), message)
+    }
+    const records = []
+    for (const { signature, opened } of signatures) {
+      const contentHash = opened.slice(13)
+      const content = contents.get(contentHash) ?? await lookupRelayMessage(contentHash)
+      if (content === undefined) continue
+      records.push({ id: await apds.hash(signature), signature, content })
+    }
+    return records
+  }
+
+  let relayPoll = null
+  async function pollRelayOnce() {
+    if (relayPoll) return relayPoll
+    relayPoll = (async () => {
+      const state = await readJsonFile(settings.relayStateFile, {})
+      let cursor = Number.isSafeInteger(state.cursor) && state.cursor > 0 ? state.cursor : Date.now() - 300000
+      let since = Math.max(0, cursor - settings.relayPollOverlapMs)
+      let seen = 0
+      for (let page = 0; page < 20; page++) {
+        const data = await relayRequest('/gossip/poll?since=' + encodeURIComponent(since))
+        const messages = Array.isArray(data?.messages) ? data.messages : []
+        const nextSince = Number.isSafeInteger(data?.nextSince) ? data.nextSince : since
+        const records = await recordsFromRelayMessages(messages)
+        seen += records.length
+        for (const record of records) await confirmPost(record)
+        cursor = Math.max(cursor, nextSince)
+        await writeJsonFile(settings.relayStateFile, { cursor, updatedAt: new Date().toISOString() })
+        if (!messages.length || nextSince <= since) break
+        since = nextSince
+      }
+      return { cursor, seen }
+    })()
+    try { return await relayPoll }
+    finally { relayPoll = null }
+  }
+
+  let relayTimer = null
+  function stopRelayPolling() {
+    if (relayTimer) clearInterval(relayTimer)
+    relayTimer = null
+  }
+  function startRelayPolling(intervalMs = settings.relayPollIntervalMs) {
+    const interval = Math.max(0, Number(intervalMs) || 0)
+    if (!interval || relayTimer) return stopRelayPolling
+    const poll = () => pollRelayOnce().catch(error => console.warn('Relay notification poll failed', error.message))
+    void poll()
+    relayTimer = setInterval(poll, interval)
+    relayTimer.unref?.()
+    return stopRelayPolling
+  }
+
   return {
-    config, confirmPost,
+    config, confirmPost, pollRelayOnce, startRelayPolling, stopRelayPolling,
     handleRequest(request) {
       if (request.method !== 'POST') return handleRequest(request)
       return serialize(() => handleRequest(request))

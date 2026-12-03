@@ -203,6 +203,10 @@ file when upgrading a deployment. On wiredove.net, set
 identities and APDS storage from the legacy site. Set
 `WIREDOVE_PUBLIC_SHARE_ORIGIN` and `WIREDOVE_PUBLIC_SHARE_APP_ORIGIN` to the
 site's HTTPS origin. Set `APDS_ORIGIN` to the loopback origin of Node APDS.
+Set `NOTIFICATIONS_RELAY_POLL_MS=5000` to feed Web Push from relay gossip as
+well as app-server saves, so posts submitted directly to the relay (for
+example by assistants) notify subscribers. `NOTIFICATIONS_RELAY_URL` defaults
+to `FEED_ROWS_UPSTREAM`, then `https://pub.wiredove.net`.
 Both application servers require this setting. Node APDS serves the durable
 public record inventory and exact record lookup. Application and share reads
 use that inventory, and new AndFS uploads store blocks and media metadata in

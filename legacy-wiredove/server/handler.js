@@ -149,8 +149,11 @@ export async function createWiredoveHandler({ env = processEnv, root = cwd(), no
   const notifications = await createNotificationsService({
     dataDir, subsFile: `${dataDir}/subscriptions.json`, stateFile: `${dataDir}/state.json`, configFile,
     vapidSubject: env.VAPID_SUBJECT, pushIconUrl: env.PUSH_ICON_URL, feedRowsUpstream: env.FEED_ROWS_UPSTREAM,
+    relayUrl: env.NOTIFICATIONS_RELAY_URL, relayPollIntervalMs: env.NOTIFICATIONS_RELAY_POLL_MS,
+    relayPollOverlapMs: env.NOTIFICATIONS_RELAY_POLL_OVERLAP_MS,
     ...notificationsOptions,
   })
+  notifications.startRelayPolling()
   function onSaved(record) {
     notifications.confirmPost(record).catch(error => console.warn('Post notification failed', error.message))
   }

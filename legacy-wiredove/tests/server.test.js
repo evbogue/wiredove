@@ -268,6 +268,53 @@ test('preview alerts include fresh replies and media, suppress old posts and rep
   } finally { await f.close() }
 })
 
+test('relay-fed notifications deliver fresh relay posts once, including content lookup', async () => {
+  const f = await fixture()
+  const sent = []
+  try {
+    const key = await an.gen()
+    async function sign(body) {
+      const content = await yaml.create({ name: 'Relay fixture' }, body)
+      const signature = await an.sign(await an.hash(content), key)
+      return { id: await an.hash(signature), signature, content }
+    }
+    const inline = await sign('Inline relay post')
+    const lookup = await sign('Lookup relay post')
+    const lookupContentHash = await an.hash(lookup.content)
+    const nextSince = Date.now()
+    const service = await createNotificationsService({
+      dataDir: f.data, subsFile: join(f.data, 'subscriptions.json'), configFile: f.env.VAPID_CONFIG_PATH,
+      relayUrl: 'https://relay.example', relayPollOverlapMs: 60000,
+      webpush: {
+        generateVAPIDKeys: () => ({ publicKey: 'fixture', privateKey: 'fixture' }), setVapidDetails() {},
+        async sendNotification(sub, bytes) { sent.push(JSON.parse(bytes).hash) },
+      },
+      fetchImpl: async (url, init = {}) => {
+        const parsed = new URL(url)
+        if (parsed.pathname === '/gossip/poll') {
+          const since = Number(parsed.searchParams.get('since'))
+          return Response.json(since >= nextSince
+            ? { messages: [], nextSince }
+            : { messages: [inline.content, inline.signature, lookup.signature], nextSince })
+        }
+        if (parsed.pathname === '/gossip' && init.body === lookupContentHash) {
+          return Response.json({ messages: [lookup.content] })
+        }
+        return Response.json({ messages: [] })
+      },
+    })
+    await service.handleRequest(new Request('https://local/api/notifications/subscribe', {
+      method: 'POST', body: JSON.stringify({ endpoint: 'https://example.invalid/device', keys: { auth: 'fixture', p256dh: 'fixture' } }),
+    }))
+    assert.equal((await service.pollRelayOnce()).seen, 2)
+    assert.deepEqual(sent.sort(), [inline.id, lookup.id].sort())
+    await service.pollRelayOnce()
+    assert.equal(sent.length, 2)
+    const state = JSON.parse(await fs.readFile(join(f.data, 'notification-relay-state.json'), 'utf8'))
+    assert.ok(Number.isSafeInteger(state.cursor))
+  } finally { await f.close() }
+})
+
 test('archive and hosted gateway receipts trigger preview delivery for the exact post', async () => {
   const { createWiredoveHandler } = await import('../server/handler.js')
   const f = await fixture()
