@@ -101,3 +101,43 @@ A relay's restart, replacement, or empty response must not erase reader
 progress. Compare candidate discovery to the independently signed fixture
 manifest and compare its index to a full-scan test oracle before wiring
 it into either app.
+
+## Shared sync candidate
+
+The candidate creates one verified record index per peer. It updates author
+tips and unresolved predecessors on ingest, including when children arrive
+first. It retains non-chain records for ID discovery. Verification and the
+caller's persistence operation complete before a record becomes visible
+in the index. The caller owns the durable store and can rebuild the index
+by ingesting its saved signed envelopes. Tip traversal checks the expected
+author and returns a retryable position when it reaches a missing record
+or the work budget. ID discovery still covers histories outside those links.
+
+Run the conformance fixtures in Node from the repository root:
+
+```sh
+node --input-type=module -e "import('./anproto-app/scripts/peer-sync-conformance.mjs').then(m => m.runConformance())"
+```
+
+To run those same fixtures in a browser, serve the repository root on
+loopback and open `/anproto-app/scripts/peer-sync-conformance.html`.
+
+The benchmark above now also reports `candidateSwitch`. It seeds the
+receiver with its own verified history, builds a separate index from the
+second relay's actual inventory, and serves a static ID snapshot through
+a test-only HTTP server. The receiver fetches missing envelopes from the
+second relay's existing exact-record endpoint. Index construction and
+receiver cache hydration happen before timing. This measures a warm
+receiver switching sources and still enumerates every advertised ID.
+It does not measure cold boot, browser rendering, or production overhead.
+
+In five loopback runs with 200 signed records, the candidate recovered the
+one missing record with two ID pages and one exact request. The median
+was 24 ms and the combined response bodies were 9,814 bytes. Reset and
+replay took a median of 2.45 seconds and 74,367 response bytes.
+Each run compared the recovered exact record bytes against the fixture.
+
+Before app integration, wire the index to completed-record events and
+rebuild in APDS, validate production record classification and durable
+recovery, and add incremental discovery so an unchanged peer need not
+send its entire ID inventory on every poll.

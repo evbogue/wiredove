@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>ANProto peer sync conformance</title>
+</head>
+<body>
+  <p id="result" role="status">Running peer sync fixtures…</p>
+  <script type="module">
+    import { runConformance } from './peer-sync-conformance.mjs'
+
+    const result = document.querySelector('#result')
+    try {
+      await runConformance()
+      result.textContent = 'Peer sync conformance passed.'
+    } catch (error) {
+      result.textContent = String(error)
+      throw error
+    }
+  </script>
+</body>
+</html>
