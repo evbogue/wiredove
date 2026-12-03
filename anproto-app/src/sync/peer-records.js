@@ -4,7 +4,7 @@ const maxRecordBytes = 2 * 1024 * 1024
 
 // Each instance owns its verified records and derived index. Callers supply
 // local persistence and use the same ingest path when replaying exact bytes.
-export function createPeerRecords({ verify, chainLink, persist }) {
+export function createPeerRecords({ verify, chainLink, persist, onRecord = () => {} }) {
   const records = new Map()
   const pending = new Map()
   const tips = new Map()
@@ -50,6 +50,7 @@ export function createPeerRecords({ verify, chainLink, persist }) {
       inChain: link !== undefined,
       parent: isMessageHash(link) && link !== id ? link : null,
     })
+    onRecord(proof)
   }
 
   async function ingest(item, { author } = {}) {

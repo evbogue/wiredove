@@ -141,3 +141,44 @@ Before app integration, wire the index to completed-record events and
 rebuild in APDS, validate production record classification and durable
 recovery, and add incremental discovery so an unchanged peer need not
 send its entire ID inventory on every poll.
+
+## Node and browser integration
+
+Use a Node APDS relay with `GET /records/sync` and start the standalone
+application with `ANPROTO_RECORD_SYNC=1` and `APDS_ORIGIN` pointing to that
+loopback relay. The application proxies discovery and exact-record batches
+through `/api/record-sync`. Leave the flag off to use the previous feed
+paths while validating the new pairing.
+
+The relay's discovery token identifies an offset in that running relay's
+inventory. An unknown generation causes a scan from the beginning of the
+new inventory. The browser keeps signed envelopes in its own IndexedDB
+store, reverifies them on reload, and uses tokens only during the current
+reader session. It can render cached data before contacting the relay.
+An empty reader requests a bounded recent batch before walking the
+inventory. An unresolved envelope leaves its discovery page retryable.
+The browser and a Node consumer can run the same reader with different
+storage adapters.
+
+Build the app and install the legacy server dependencies before running
+the integration check from the Wiredove checkout:
+
+```sh
+npm --prefix anproto-app ci
+npm --prefix anproto-app run build
+npm --prefix legacy-wiredove ci
+npm --prefix legacy-wiredove exec playwright install chromium
+node anproto-app/scripts/test-record-sync-browser.mjs ../apds
+```
+
+The test uses two disposable Node APDS relays and blocks browser WebSocket
+traffic to isolate the archive path. It checks the unchanged poll, a
+switch between differently ordered inventories, a subsequent publication,
+and browser reload with the relay offline. It also checks that a Node
+reader's local records change only when that reader refreshes.
+
+Legacy readers, public share views, and gossip retain their existing
+interfaces. The standalone archive integration uses ID pages for record
+discovery. It does not yet use hash-chain tips to discover records over
+gossip. Keep production cutover and domain consolidation gated on wider
+performance, compatibility, and rollback rehearsal.

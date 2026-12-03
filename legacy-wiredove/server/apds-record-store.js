@@ -29,6 +29,13 @@ export const createApdsRecordStore = ({ origin, fetchImpl = fetch, onSaved = () 
 
   const handleRequest = async request => {
     const url = new URL(request.url)
+    if (url.pathname === '/api/record-sync') {
+      if (request.method !== 'GET') return new Response(null, { status: 405, headers: { allow: 'GET' } })
+      try {
+        const response = await requestAPDS('/records/sync' + url.search)
+        return new Response(response.body, { status: response.status, headers })
+      } catch { return unavailable() }
+    }
     if (url.pathname !== '/api/application') return null
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers })
     try {

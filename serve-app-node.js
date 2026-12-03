@@ -26,6 +26,7 @@ for (const [name, address] of Object.entries({ APDS_RELAY_URL, APDS_ALTERNATE_RE
   }
 }
 const siteMetadata = [
+  ['anproto-record-sync', process.env.ANPROTO_RECORD_SYNC === '1' ? '1' : ''],
   ['apds-relay', APDS_RELAY_URL], ['apds-alternate-relay', APDS_ALTERNATE_RELAY_URL],
   ['apds-browser-database', APDS_BROWSER_DATABASE],
   ['public-share-origin', WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
@@ -48,7 +49,7 @@ const shareAssetPaths = new Set([
   '/client/andfs.js', '/vendor/andfs/andfs.js', '/vendor/andfs/stores.js',
   '/vendor/material-symbols/outlined-v382.ttf',
 ])
-const apiPaths = new Set(['/api/application', '/api/media', '/api/share'])
+const apiPaths = new Set(['/api/application', '/api/record-sync', '/api/media', '/api/share'])
 const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])
 const previewFiles = new Set(['/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
 const readPaths = /^(?:\/(?:blobs|media)\/.+|\/api\/(?:public-record|git\/.+)|\/sync\/status|\/[A-Za-z0-9_-]{8,43})$/

@@ -8,6 +8,7 @@ import { createProtocol } from '../../legacy-wiredove/client/protocol.js'
 import { an } from '../../legacy-wiredove/vendor/anproto/an.js'
 import { yaml } from '../../legacy-wiredove/vendor/apds/yaml.js'
 import { gitCardType, withGitActivity } from './git-records'
+import { createArchiveSync } from './sync/archive-sync.js'
 import { mergeAuthorProfile } from '../../legacy-wiredove/client/author-profiles.js'
 
 const databaseName = hosted => 'wiredove-shadcn-preview-' + (hosted ? 'hosted' : 'archive')
@@ -38,6 +39,50 @@ export async function readStoredFeed(browsing) {
 export function isFeedPost(parsed) {
   return Boolean(gitCardType(parsed)) || !String(parsed?.type || '').startsWith('git-')
     && ((typeof parsed?.body === 'string' && Boolean(parsed.body.trim())) || isAndFSPlayableMedia(parsed))
+}
+
+export function createSiteFeedSync() {
+  const store = createBrowserStore(databaseName(false) + ':verified-site-records-v1')
+  const posts = new Map()
+  const authors = new Set()
+  const profiles = new Map()
+  let changed = false
+  const archive = createArchiveSync({
+    endpoint: new URL('/api/record-sync', endpoint),
+    verify: protocol.verify,
+    store,
+    onRecord(post) {
+      authors.add(post.author)
+      mergeAuthorProfile(profiles, post)
+      if (isFeedPost(post.parsed)) posts.set(post.id, post)
+      changed = true
+    },
+  })
+  let hydrated = false
+  return async (signal, onSnapshot) => {
+    function publish() {
+      if (!changed || signal.aborted) return
+      changed = false
+      onSnapshot({ posts: [...posts.values()].sort(newestFirst), authors: new Set(authors), profiles: new Map(profiles) })
+    }
+    if (!hydrated) {
+      const legacy = await readStoredFeed(false).catch(() => null)
+      await archive.hydrate(legacy?.posts, signal)
+      hydrated = true
+      publish()
+    }
+    let rendered = false
+    try {
+      await archive.refresh(signal, () => {
+        if (!rendered && changed && posts.size) {
+          rendered = true
+          publish()
+        }
+      })
+    } finally {
+      publish()
+    }
+  }
 }
 
 export async function readFeed(hosted, signal, previous, browsing) {

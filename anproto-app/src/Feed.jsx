@@ -13,7 +13,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { usePostPages } from './hooks/use-post-pages'
 import { usePreference } from './hooks/use-preview-state'
-import { clearComposerDraft, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readFeed, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, retryPost, saveComposerDraft } from './social'
+import { clearComposerDraft, createSiteFeedSync, hostedPreview as hosted, isFeedPost, pendingPost, publishPost, publishProfile, readComposerDraft, readFeed, readGitFeed, readLocalPost, readLocalProfile, readPendingPublication, retryPost, saveComposerDraft } from './social'
 
 import { authorName, collectThread, indexMessages, replyParentId, socialHref, socialRoute } from './messages'
 import { DraftAttachmentsPreview, MediaAttachments, MediaPicker } from './MediaAttachments'
@@ -380,6 +380,15 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     let running = false
     let gitCheckpoint
     let siteCheckpoint
+    const siteSync = document.querySelector('meta[name="anproto-record-sync"]')?.content === '1'
+      ? createSiteFeedSync() : null
+    function showSiteSnapshot(snapshot) {
+      if (controller.signal.aborted || snapshot === siteCheckpoint) return
+      siteCheckpoint = snapshot
+      setFeed(snapshot)
+      saveFirstPage(snapshot.posts)
+      setLoaded(true)
+    }
 
     async function refreshGit(signal) {
       try {
@@ -396,14 +405,8 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
       if (controller.signal.aborted || document.hidden || running) return
       running = true
       try {
-        if (siteApp) {
-          const snapshot = await readFeed(false, controller.signal, siteCheckpoint, false)
-          if (!controller.signal.aborted && snapshot !== siteCheckpoint) {
-            siteCheckpoint = snapshot
-            setFeed(snapshot)
-            saveFirstPage(snapshot.posts)
-          }
-        }
+        if (siteSync) await siteSync(controller.signal, showSiteSnapshot)
+        else if (siteApp) showSiteSnapshot(await readFeed(false, controller.signal, siteCheckpoint, false))
         setLoaded(true)
         await startPeerSync()
         if (!controller.signal.aborted) {
