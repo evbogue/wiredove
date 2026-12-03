@@ -27,7 +27,7 @@ export async function reconcilePage(peer, ids, fetchRecord, { signal } = {}) {
 
 // Walk an advertised tip within a bounded budget. The returned position
 // belongs to this reader and can be retried against any available source.
-export async function followTip(peer, tip, fetchRecord, { limit = 32, signal } = {}) {
+export async function followTip(peer, tip, fetchRecord, { limit = 32, signal, settled } = {}) {
   const { author } = tip
   let { id } = tip
   if (!isMessageHash(author) || !isMessageHash(id) ||
@@ -52,6 +52,10 @@ export async function followTip(peer, tip, fetchRecord, { limit = 32, signal } =
     }
     const entry = peer.chainEntry(id, author)
     if (!entry) return { status: 'invalid-link', id }
+    if (!entry.parent || settled?.has(id)) {
+      if (settled) for (const visited of seen) settled.add(visited)
+      return { status: 'root' }
+    }
     id = entry.parent
   }
   return id ? { status: 'continue', id } : { status: 'root' }

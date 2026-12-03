@@ -12,6 +12,16 @@ let startup
 const stopHeadDiscovery = new Map()
 let detachMediaRoom
 
+export function additionalTipSources() {
+  return [...stopHeadDiscovery.keys()].filter(relay => relay !== defaultRelay).map(relay => {
+    const origin = relay.replace(/^ws/, 'http')
+    return {
+      tipsURL: new URL('/gossip/heads/v2', origin),
+      recordsURL: new URL('/records/sync', origin),
+    }
+  })
+}
+
 function defaultEnabled(key) {
   try { return localStorage.getItem(key) !== 'false' }
   catch { return true }

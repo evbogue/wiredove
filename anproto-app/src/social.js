@@ -59,7 +59,8 @@ export function createSiteFeedSync() {
     },
   })
   let hydrated = false
-  return async (signal, onSnapshot) => {
+  let sourceOffset = 0
+  return async (signal, onSnapshot, authors, sources) => {
     function publish() {
       if (!changed || signal.aborted) return
       changed = false
@@ -73,6 +74,19 @@ export function createSiteFeedSync() {
     }
     let rendered = false
     try {
+      // Tip gossip is a bounded fast path. Inventory discovery still covers
+      // unsupported peers and records beyond advertised chains.
+      if (authors.length) {
+        await archive.refreshTips(authors, AbortSignal.any([signal, AbortSignal.timeout(2500)]))
+          .catch(() => {})
+        publish()
+      }
+      if (authors.length && sources.length) {
+        const source = sources[sourceOffset++ % sources.length]
+        await archive.refreshTips(authors, AbortSignal.any([signal, AbortSignal.timeout(2500)]), source)
+          .catch(() => {})
+        publish()
+      }
       await archive.refresh(signal, () => {
         if (!rendered && changed && posts.size) {
           rendered = true

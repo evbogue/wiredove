@@ -1,3 +1,4 @@
+import { additionalTipSources } from './peer-connections'
 import { useFollows } from './hooks/use-follows'
 import { ChoosePeople, FollowButton } from './Following'
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
@@ -174,6 +175,11 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   }, [identity, ownPhoto, ownName, onOwnProfileChange])
   const route = socialRoute(hash, messages, authors, identity)
   const target = route?.kind === 'message' ? messages.byId.get(route.id) : null
+  const tipAuthors = useRef([])
+  useLayoutEffect(() => {
+    const currentAuthor = route?.kind === 'author' ? route.id : target?.author
+    tipAuthors.current = [currentAuthor, ...follows].filter(author => isMessageHash(author) && !blocked(author))
+  }, [route?.kind, route?.id, target?.author, follows, blocked])
   const parentId = target && replyParentId(target)
   const selectedReplyId = loaded && parentId ? target.id : null
   const { rows: threadRows, path: threadPath, boundaryId } = target
@@ -405,7 +411,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
       if (controller.signal.aborted || document.hidden || running) return
       running = true
       try {
-        if (siteSync) await siteSync(controller.signal, showSiteSnapshot)
+        if (siteSync) await siteSync(controller.signal, showSiteSnapshot, tipAuthors.current, additionalTipSources())
         else if (siteApp) showSiteSnapshot(await readFeed(false, controller.signal, siteCheckpoint, false))
         setLoaded(true)
         await startPeerSync()

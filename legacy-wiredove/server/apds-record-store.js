@@ -29,10 +29,11 @@ export const createApdsRecordStore = ({ origin, fetchImpl = fetch, onSaved = () 
 
   const handleRequest = async request => {
     const url = new URL(request.url)
-    if (url.pathname === '/api/record-sync') {
+    if (url.pathname === '/api/record-sync' || url.pathname === '/api/record-sync/tips') {
       if (request.method !== 'GET') return new Response(null, { status: 405, headers: { allow: 'GET' } })
       try {
-        const response = await requestAPDS('/records/sync' + url.search)
+        const target = url.pathname.endsWith('/tips') ? '/gossip/heads/v2' : '/records/sync'
+        const response = await requestAPDS(target + url.search)
         return new Response(response.body, { status: response.status, headers })
       } catch { return unavailable() }
     }

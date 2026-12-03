@@ -177,8 +177,30 @@ switch between differently ordered inventories, a subsequent publication,
 and browser reload with the relay offline. It also checks that a Node
 reader's local records change only when that reader refreshes.
 
-Legacy readers, public share views, and gossip retain their existing
-interfaces. The standalone archive integration uses ID pages for record
-discovery. It does not yet use hash-chain tips to discover records over
-gossip. Keep production cutover and domain consolidation gated on wider
-performance, compatibility, and rollback rehearsal.
+Legacy readers, public share views, and the original gossip endpoints
+retain their existing interfaces. Keep production cutover and domain
+consolidation gated on wider performance, compatibility, and rollback
+rehearsal.
+
+## Author-tip gossip
+
+Node APDS serves `GET /gossip/heads/v2` for up to eight repeated `author`
+parameters. Each result returns up to 16 local candidate tips and a
+`more` flag. Supply the last tip ID as `after` with one author to
+continue. The relay builds the index on first use, updates it from
+completed inventory records, and rebuilds it after a local purge.
+The standalone Node app proxies the route at `/api/record-sync/tips`.
+
+The browser prioritizes the open author or thread and followed authors.
+It can query the site's relay and one additional enabled relay per poll.
+The shared browser and Node reader treats tips as hints and follows
+verified same-author links within a work budget. It retains independent
+retry positions and stops at an ancestry it has already checked. The
+archive's ID pages still cover non-chain records and undiscovered authors.
+
+The browser integration test holds the archive discovery request until
+a post renders via tip gossip. Its Node reader also merges separate
+branches, fetches a late predecessor from another relay, and checks
+that an unchanged settled chain needs only the tip request. After a
+new descendant arrives, it checks that tip discovery fetches exactly
+that one envelope. These are request-count checks on loopback.

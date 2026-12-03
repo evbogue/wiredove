@@ -72,6 +72,8 @@ try {
   const firstOnly = await signed('Fixture from relay one', shared.id)
   const secondOnly = await signed('Fixture from relay two', shared.id)
   const live = await signed('Fixture published after relay switch', secondOnly.id)
+  const late = await signed('Late predecessor on relay one', shared.id)
+  const fork = await signed('Fork on relay two', late.id)
   const first = startRelay('first')
   const second = startRelay('second')
   const [a, b] = await Promise.all([first, second].map(process =>
@@ -92,6 +94,39 @@ try {
     return { ...process, origin }
   }
 
+  // Use gossip alone for this reader. One branch has a predecessor
+  // available only from the other peer, and only after it arrives late.
+  await publish(b, [fork])
+  const tipRecords = new Map()
+  const tipRequests = []
+  const tipPeer = createArchiveSync({
+    endpoint: a + '/records/sync',
+    verify: createProtocol({ an, yaml }).verify,
+    store: { values: () => [], set: (id, record) => tipRecords.set(id, record) },
+    onRecord: () => {},
+    fetchImpl: (url, options) => {
+      tipRequests.push(new URL(url))
+      return fetch(url, options)
+    },
+  })
+  const tipSignal = AbortSignal.timeout(30000)
+  const source = origin => ({ tipsURL: origin + '/gossip/heads/v2', recordsURL: origin + '/records/sync' })
+  await tipPeer.hydrate([], tipSignal)
+  const publicKey = author.slice(0, 44)
+  const discover = origin => tipPeer.refreshTips([publicKey], tipSignal, source(origin))
+  await discover(a)
+  await discover(b)
+  assert.deepEqual(new Set(tipRecords.keys()), new Set([shared.id, firstOnly.id, secondOnly.id, fork.id]))
+  assert.equal(tipRecords.has(late.id), false)
+  await publish(a, [late])
+  await discover(a)
+  assert.deepEqual(tipRecords.get(late.id), late)
+  tipRequests.length = 0
+  await discover(a)
+  assert.equal(tipRequests.length, 1, 'settled chains should need only a tip request')
+  const versionedHeads = await (await fetch(b + '/gossip/heads/v2?' + new URLSearchParams({ author: publicKey }))).json()
+  assert.deepEqual(new Set(versionedHeads.authors[0].heads.map(head => head.id)), new Set([secondOnly.id, fork.id]))
+
   const firstApp = await startApp(a)
   const nodeRecords = new Map()
   const nodeStore = {
@@ -107,7 +142,7 @@ try {
   })
   await nodePeer.hydrate([], signal)
   await nodePeer.refresh(signal)
-  assert.deepEqual(nodeRecords, new Map([shared, firstOnly].map(record => [record.id, record])))
+  assert.deepEqual(nodeRecords, new Map([shared, firstOnly, late].map(record => [record.id, record])))
 
   browser = await chromium.launch({
     executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
@@ -118,10 +153,20 @@ try {
     ? route.continue() : route.abort())
   await context.routeWebSocket('**/*', route => route.close())
   const page = await context.newPage()
+  let releaseArchive
+  const archiveReady = new Promise(resolveReady => { releaseArchive = resolveReady })
+  await page.route(url => url.pathname === '/api/record-sync' && !url.searchParams.has('id'), async route => {
+    await archiveReady
+    await route.continue()
+  })
   const originalPage = page.waitForResponse(response => response.url().endsWith('/api/record-sync') && response.ok())
-  await page.goto(firstApp.origin)
+  await page.goto(firstApp.origin + '/#author/' + encodeURIComponent(publicKey))
+  try {
+    await page.getByText('Fixture from relay one', { exact: true }).waitFor()
+  } finally {
+    releaseArchive()
+  }
   const original = await (await originalPage).json()
-  await page.getByText('Fixture from relay one', { exact: true }).waitFor()
   const warm = await fetch(firstApp.origin + '/api/record-sync?' + new URLSearchParams({ cursor: original.cursor }))
   assert.deepEqual(await warm.json(), { ids: [], cursor: original.cursor, reset: false, more: false })
 
@@ -136,10 +181,15 @@ try {
   await page.getByText('Fixture from relay one', { exact: true }).waitFor()
 
   await publish(b, [live])
+  tipRequests.length = 0
+  await discover(b)
+  assert.deepEqual(tipRecords.get(live.id), live)
+  assert.deepEqual(tipRequests.map(url => url.pathname), ['/gossip/heads/v2', '/records/sync'])
+  assert.equal(tipRequests[1].searchParams.get('id'), live.id)
   await page.getByText('Fixture published after relay switch', { exact: true }).waitFor({ timeout: 20000 })
   assert.equal(nodeRecords.has(secondOnly.id), false)
   await nodePeer.refresh(signal)
-  assert.deepEqual(nodeRecords, new Map([shared, firstOnly, secondOnly, live].map(record => [record.id, record])))
+  assert.deepEqual(nodeRecords, new Map([shared, firstOnly, late, secondOnly, fork, live].map(record => [record.id, record])))
 
   await stop(second.child)
   await page.reload()
@@ -147,7 +197,7 @@ try {
   await page.getByText('Fixture from relay two', { exact: true }).waitFor()
   await page.getByText('Fixture published after relay switch', { exact: true }).waitFor()
   await stop(secondApp.child)
-  console.log('Browser and Node sync passed: warm poll, relay replacement, incremental publication, and offline reload')
+  console.log('Browser and Node sync passed: gossip-first rendering, separate forks, late predecessor, warm poll, relay replacement, incremental publication, and offline reload')
 } finally {
   await browser?.close()
   await Promise.all(children.map(stop))

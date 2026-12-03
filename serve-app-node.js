@@ -49,7 +49,7 @@ const shareAssetPaths = new Set([
   '/client/andfs.js', '/vendor/andfs/andfs.js', '/vendor/andfs/stores.js',
   '/vendor/material-symbols/outlined-v382.ttf',
 ])
-const apiPaths = new Set(['/api/application', '/api/record-sync', '/api/media', '/api/share'])
+const apiPaths = new Set(['/api/application', '/api/record-sync', '/api/record-sync/tips', '/api/media', '/api/share'])
 const notificationWrites = new Set(['/api/notifications/subscribe', '/api/notifications/unsubscribe'])
 const previewFiles = new Set(['/post-notifications.js', '/vapid-public-key', '/manifest.webmanifest', '/dove512x512.png'])
 const readPaths = /^(?:\/(?:blobs|media)\/.+|\/api\/(?:public-record|git\/.+)|\/sync\/status|\/[A-Za-z0-9_-]{8,43})$/

@@ -1,4 +1,5 @@
 import { isMessageHash } from '../../../legacy-wiredove/client/protocol.js'
+import { createTipDiscovery } from './gossip-tips.js'
 import { createPeerRecords, socialChainLink } from './peer-records.js'
 import { recordPageLimit, reconcilePage } from './reconcile-page.js'
 
@@ -31,8 +32,10 @@ export function createArchiveSync({ endpoint, verify, store, onRecord, fetchImpl
     initialized = true
   }
 
-  async function request(params, signal) {
-    const url = new URL(endpoint)
+  const discover = createTipDiscovery(peer)
+
+  async function request(params, signal, source = endpoint) {
+    const url = new URL(source)
     url.search = params
     const response = await fetchImpl(url, {
       signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]), cache: 'no-store',
@@ -95,5 +98,19 @@ export function createArchiveSync({ endpoint, verify, store, onRecord, fetchImpl
     }
   }
 
-  return { hydrate, refresh }
+  async function refreshTips(authors, signal, source = {}) {
+    const recordsURL = source.recordsURL ?? endpoint
+    const tipsURL = source.tipsURL ?? new URL(new URL(endpoint).pathname + '/tips', endpoint)
+    return discover(String(tipsURL), authors, (wanted, requestSignal, after) => {
+      const params = new URLSearchParams()
+      for (const author of wanted) params.append('author', author)
+      if (after) params.set('after', after)
+      return request(params, requestSignal, tipsURL)
+    }, async (id, requestSignal) => {
+      const { records } = await request(new URLSearchParams({ id }), requestSignal, recordsURL)
+      return records?.find(record => record?.id === id)
+    }, signal)
+  }
+
+  return { hydrate, refresh, refreshTips }
 }
