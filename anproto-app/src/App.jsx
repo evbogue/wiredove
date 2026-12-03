@@ -1,8 +1,8 @@
 import { gitHref } from './git-route.js'
-import { birdPaths } from '../../legacy-wiredove/client/ui/wiredove-bird.js'
+import { AnprotoMark } from './AnprotoMark'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
-import { ArrowLeft, FolderGit2, createLucideIcon, Menu, MessagesSquare, PanelLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
+import { ArrowLeft, FolderGit2, Menu, MessagesSquare, PanelLeft, Radio, Search, Settings as SettingsIcon, SquarePen, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet'
@@ -24,8 +24,6 @@ const sourceRepo = import.meta.env.ANPROTO_GIT_REPO
 const sourceHref = sourceRepo && gitHref({ repo: sourceRepo, kind: 'tree', path: 'anproto-app' })
 
 const Peers = lazy(() => import('./Peers'))
-
-const Bird = createLucideIcon('Bird', birdPaths.map(d => ['path', { d, key: d }]))
 
 function WorkspaceSidebar({ repository, profile }) {
   const { setOpenMobile } = useSidebar()
@@ -178,7 +176,7 @@ export default function App() {
         <header className="sticky top-0 z-20 flex h-12 items-center justify-between gap-1 border-b bg-sidebar px-2 sm:gap-2 sm:px-6">
           <div className="flex min-w-0 items-center gap-1 sm:gap-1.5">
             <Button asChild variant="ghost" size="icon" className="size-8 sm:size-10">
-              <a href={siteApp ? "/" : "#"} aria-label="Home" title="Home"><Bird aria-hidden="true" /></a>
+              <a href={siteApp ? "/" : "#"} aria-label="Home" title="Home"><AnprotoMark /></a>
             </Button>
             {(socialTarget(hash) || peers) && (
               <Button variant="ghost" size="icon" className="size-8 sm:size-10" onClick={goBack} aria-label="Back" title="Back">
