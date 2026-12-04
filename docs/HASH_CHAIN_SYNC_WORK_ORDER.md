@@ -221,3 +221,18 @@ replacement generation and retains its own verified records. A purge is
 local to the relay. Local reader deletion requires its own explicit
 operation. The integration test checks that readers can see the union of
 two histories while each relay retains its own history.
+
+## Follow-up: retire the legacy Deno relay
+
+Make Node the only supported server runtime for Wiredove and APDS; keep
+the shared sync code runnable in browsers and Node. The new sync passed
+the Chromium and Node two-relay tests. The legacy Node↔Deno checks could
+not start the Deno relay because this environment could not download its
+startup dependencies. That is a reason to remove the extra runtime from
+the supported setup, not evidence of a sync regression.
+
+Before removing the Deno entry points, document and rehearse migration
+of any remaining Deno deployments to Node. Verify exact signed-record
+preservation, publishing and lookups, relay gossip and reconnect, and
+rollback. Once the migration is verified, remove Deno-only setup and CI
+steps and keep equivalent Node and browser coverage.
