@@ -35,7 +35,7 @@ const server = await createServer({
           '![First description](' + urls[0] + ' "Explicit caption")',
           '![Second caption](' + urls[1] + ')',
           '![](' + urls[2] + ')',
-          '![Fourth caption](' + urls[3] + ')',
+          '![' + 'Long caption '.repeat(80).trim() + '](' + urls[3] + ')',
           '![Photo unavailable](' + urls[4] + ')',
         ].join('\\n')
         if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark')
@@ -57,7 +57,7 @@ try {
     const mobile = colorScheme === 'dark'
     const context = await browser.newContext({
       colorScheme, reducedMotion: 'reduce', isMobile: mobile, hasTouch: mobile,
-      viewport: mobile ? { width: 390, height: 844 } : { width: 1200, height: 800 },
+      viewport: mobile ? { width: 390, height: 360 } : { width: 1200, height: 800 },
     })
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
     const page = await context.newPage()
@@ -96,6 +96,12 @@ try {
     await viewer.getByText('3 of 5', { exact: true }).waitFor()
     assert.equal(await selected.locator('figcaption p').count(), 0)
     await next.click()
+    const longCaption = selected.getByText(/^Long caption/)
+    await longCaption.waitFor()
+    assert.ok(await longCaption.evaluate(element => element.scrollHeight > element.clientHeight))
+    assert.ok(await next.evaluate(button => button.getBoundingClientRect().bottom <= window.innerHeight))
+    const dialogSize = await viewer.evaluate(dialog => ({ content: dialog.scrollHeight, available: dialog.clientHeight }))
+    assert.ok(dialogSize.content <= dialogSize.available + 1, `A long caption must scroll independently of the viewer (${dialogSize.content} > ${dialogSize.available})`)
     await next.click()
     await viewer.getByText('5 of 5', { exact: true }).waitFor()
     await selected.getByText('Image hasn’t arrived', { exact: true }).waitFor()

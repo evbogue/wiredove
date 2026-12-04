@@ -1,3 +1,5 @@
+export const slideshowCaption = ({ title, alt }) => title?.trim() || alt?.trim() || '';
+
 // Signed references and byte verification remain the host adapter's responsibility.
 export const isLegacyImage = value => /^[A-Za-z0-9+/]{43}=$/.test(value || '');
 export const safeImageURL = (value, { resolved = false } = {}) => {

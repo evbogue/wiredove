@@ -2,8 +2,11 @@ import { useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious } from '@/components/ui/carousel'
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog'
-import { resolveImageSource, safeLinkURL } from '../../legacy-wiredove/client/ui/image-source.js'
+import { resolveImageSource, safeLinkURL, slideshowCaption } from '../../legacy-wiredove/client/ui/image-source.js'
 import { imageRequestRetryVisible, imageRequestStatusText } from '../../legacy-wiredove/client/ui/image-gallery.js'
+
+// Leave room for the title, caption, original links, and navigation on short screens.
+const stageHeight = 'h-[clamp(5rem,calc(100dvh-16rem),min(58dvh,36rem))]'
 
 function SlidePhoto({ item, resolveImage, mediaOptions }) {
   const [src, setSrc] = useState(null)
@@ -44,11 +47,11 @@ function SlidePhoto({ item, resolveImage, mediaOptions }) {
     return () => { controller.abort(); unsubscribe?.() }
   }, [item, resolveImage, mediaOptions, attempt])
 
-  const caption = item.title?.trim() || item.alt?.trim() || ''
+  const caption = slideshowCaption(item)
   const originalLink = safeLinkURL(item.link)
   return (
     <figure className="min-w-0">
-      <div className="relative grid h-[min(58dvh,36rem)] place-items-center overflow-hidden bg-muted">
+      <div className={`relative grid ${stageHeight} place-items-center overflow-hidden bg-muted`}>
         {src && <img src={src} alt={item.alt || 'Post image'} draggable={false}
           className={ready ? 'absolute inset-0 size-full select-none object-contain' : 'invisible absolute'}
           onLoad={() => { setReady(true); setStatus(''); setCanRetry(false) }}
@@ -59,7 +62,7 @@ function SlidePhoto({ item, resolveImage, mediaOptions }) {
         </div>}
       </div>
       {(caption || originalLink || ready) && <figcaption className="space-y-2 px-3 pt-3 text-center">
-        {caption && <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{caption}</p>}
+        {caption && <p tabIndex={0} className="mx-auto max-h-[4.5rem] max-w-[65ch] overflow-y-auto whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{caption}</p>}
         {(originalLink || ready) && <div className="flex flex-wrap justify-center gap-x-4 text-sm">
           {originalLink && <a href={originalLink} target="_blank" rel="noopener noreferrer" className="underline">Original link</a>}
           {ready && <a href={src} target="_blank" rel="noopener noreferrer" className="underline">Open original</a>}
@@ -110,7 +113,7 @@ export default function ImageSlideshow({ request, onClose }) {
                 aria-hidden={i !== selected} inert={i !== selected}>
                 {Math.abs(i - selected) <= 1
                   ? <SlidePhoto item={item} resolveImage={resolveImage} mediaOptions={mediaOptions} />
-                  : <div className="h-[min(58dvh,36rem)]" />}
+                  : <div className={stageHeight} />}
               </CarouselItem>
             ))}
           </CarouselContent>
