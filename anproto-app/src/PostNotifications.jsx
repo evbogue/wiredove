@@ -19,6 +19,24 @@ async function registerSubscription(subscription, enabled) {
   throw Error(`Could not ${action} notifications on this device (server returned HTTP ${response.status}). Try again.`)
 }
 
+async function updatePeriodicSync(registration, enabled) {
+  // Periodic Background Sync is an opportunistic refresh where supported
+  // (installed Chromium apps); Web Push remains the closed-app alert path.
+  try {
+    if (!registration.periodicSync) return
+    if (!enabled) {
+      await registration.periodicSync.unregister('anproto-posts')
+      return
+    }
+    const status = await navigator.permissions.query({ name: 'periodic-background-sync' })
+    if (status.state === 'granted') {
+      await registration.periodicSync.register('anproto-posts', { minInterval: 12 * 60 * 60 * 1000 })
+    }
+  } catch {
+    // Unsupported or not installed: push wake-up and foreground sync still work.
+  }
+}
+
 export function PostNotifications() {
   const supported = window.isSecureContext && 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window
   const blocked = supported && Notification.permission === 'denied'
@@ -35,6 +53,7 @@ export function PostNotifications() {
       const sub = await registration.pushManager.getSubscription()
       if (sub) {
         await registerSubscription(sub, true)
+        await updatePeriodicSync(registration, true)
         if (active) setEnabled(true)
       }
     }
@@ -63,6 +82,7 @@ export function PostNotifications() {
       }
       if (sub) {
         await registerSubscription(sub, next)
+        await updatePeriodicSync(registration, next)
         if (!next) await sub.unsubscribe()
       }
       setEnabled(next)

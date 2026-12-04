@@ -1,6 +1,7 @@
 # Background sync and post notifications
 
-Status: Proposed.
+Status: First slice implemented; notification-node selection and burst policy
+remain open.
 
 ## Goal
 
@@ -35,6 +36,16 @@ Use signed timestamps to decide which newly discovered posts are recent enough
 to alert on. Use persistent sync cursors to catch up on older posts silently.
 Periodic Background Sync can also refresh the cache on browsers that support it.
 The browser controls the schedule, so closed-app alerts rely on Web Push.
+
+Implemented first slice: relay-fed Web Push wakes
+`anproto-app/public/post-notifications.js`; the worker shows the notification,
+then bounded-syncs the pushed post plus recent record IDs from same-origin
+`/api/record-sync`, verifies each signed envelope, and stores exact records in
+the foreground verified-record IndexedDB store. Failed IDs persist as pending
+for the next push, one-off Background Sync retry, Periodic Background Sync, or
+foreground sync. The settings toggle registers Periodic Background Sync where
+the browser grants it and unregisters it when notifications are disabled.
+`pushsubscriptionchange` re-subscribes and re-registers with the app server.
 
 ## Open decisions
 

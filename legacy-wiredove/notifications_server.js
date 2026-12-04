@@ -314,7 +314,11 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
             keys: sub.keys,
           },
           payload,
-          expiresAt ? { TTL: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)) } : undefined,
+          expiresAt ? {
+            TTL: Math.max(0, Math.floor((expiresAt - Date.now()) / 1000)),
+            urgency: 'high',
+            topic: JSON.parse(payload).hash?.replaceAll('+', '-').replaceAll('/', '_').slice(0, 32),
+          } : undefined,
         )
         nextSubs.push({ ...sub, lastNotifiedAt: now })
       } catch (err) {
@@ -494,7 +498,9 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     const timestamp = Number(opened.slice(0, 13))
     const expiresAt = timestamp + notificationLifetimeMs
     const post = await apds.parseYaml(content)
-    if (!post || post.edit || (!(typeof post.body === 'string' && post.body.trim()) && !post.media_url)) return
+    const body = typeof post?.body === 'string' && post.body.trim() ? post.body
+      : typeof post?.text === 'string' && post.text.trim() ? post.text : ''
+    if (!post || post.edit || (!body && !post.media_url)) return
     return serialize(async () => {
       const now = Date.now()
       if (timestamp > now || expiresAt <= now) return
@@ -507,9 +513,9 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
       entries[id] = expiresAt
       await writeJsonFile(file, entries)
       const payload = JSON.stringify({
-        hash: id, expiresAt,
+        hash: id, author: signature.slice(0, 44), timestamp, expiresAt,
         title: summarizeText(typeof post.name === 'string' ? post.name : '', 60) || signature.slice(0, 10),
-        body: summarizeText(post.body, 120) || 'Shared media',
+        body: summarizeText(body, 120) || 'Shared media',
         avatarPaths: pushAvatarPaths(post.image),
       })
       await sendPayloadToSubscriptions(payload, true, expiresAt)

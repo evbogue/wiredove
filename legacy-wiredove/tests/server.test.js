@@ -371,16 +371,62 @@ test('relay polling retries still-fresh missing content after cursor advance and
   } finally { await f.close() }
 })
 
-test('app notification worker shows author avatar, or the site icon for unsafe or missing photos', async () => {
+test('app notification worker shows author avatar and background-syncs verified records', async () => {
   const listeners = new Map(), sent = [], requested = []
-  const hash = 'a'.repeat(43) + '='
+  const databases = new Map()
+  const indexedDB = {
+    open(name) {
+      const request = {}
+      queueMicrotask(() => {
+        if (!databases.has(name)) {
+          databases.set(name, new Map())
+          request.result = { createObjectStore() {}, transaction: () => { throw Error('not ready') }, close() {} }
+          request.onupgradeneeded?.()
+        }
+        const values = databases.get(name)
+        request.result = {
+          close() {},
+          transaction() {
+            const transaction = {}
+            transaction.objectStore = () => ({
+              get(key) {
+                const getRequest = { result: values.get(key) }
+                queueMicrotask(() => transaction.oncomplete?.())
+                return getRequest
+              },
+              put(value, key) {
+                values.set(key, value)
+                const putRequest = { result: key }
+                queueMicrotask(() => transaction.oncomplete?.())
+                return putRequest
+              },
+            })
+            return transaction
+          },
+        }
+        request.onsuccess?.()
+      })
+      return request
+    },
+  }
+  const key = await an.gen()
+  const content = await yaml.create({ name: 'Named author' }, 'Background synced post')
+  const signature = await an.sign(await an.hash(content), key)
+  const hash = await an.hash(signature)
+  const record = { id: hash, signature, content }
   const imagePath = '/media/' + 'b'.repeat(43)
   const badTypePath = '/media/' + 'c'.repeat(43)
   const legacyPath = '/blobs/' + 'd'.repeat(41) + '%2B%2F%3D'
+  const workerSelf = {
+    addEventListener: (name, listener) => listeners.set(name, listener),
+    registration: { showNotification: (title, options) => sent.push({ title, icon: options.icon }) },
+  }
   runInNewContext(await fs.readFile(new URL('../../anproto-app/public/post-notifications.js', import.meta.url), 'utf8'), {
-    AbortSignal,
-    async fetch(path, options) {
+    AbortSignal, URLSearchParams, TextEncoder, TextDecoder, atob, btoa, crypto, indexedDB,
+    async fetch(path, options = {}) {
       requested.push(path)
+      if (path.startsWith('/api/record-sync?recent=1')) return Response.json({ ids: [hash] })
+      if (path.startsWith('/api/record-sync?')) return Response.json({ records: [record] })
       assert.equal(options.method, 'HEAD')
       assert.equal(options.redirect, 'error')
       return new Response(null, {
@@ -388,10 +434,7 @@ test('app notification worker shows author avatar, or the site icon for unsafe o
         headers: { 'content-type': path === badTypePath ? 'text/html' : 'image/png' },
       })
     },
-    self: {
-      addEventListener: (name, listener) => listeners.set(name, listener),
-      registration: { showNotification: (title, options) => sent.push({ title, icon: options.icon }) },
-    },
+    self: workerSelf,
   })
   async function deliver(avatarPaths, expiresAt = Date.now() + 10000) {
     let work
@@ -399,13 +442,21 @@ test('app notification worker shows author avatar, or the site icon for unsafe o
     await work
   }
   await deliver([imagePath])
+  const stored = databases.get('wiredove-shadcn-preview-archive:verified-site-records-v1').get(hash)
+  assert.equal(stored.id, record.id)
+  assert.equal(stored.signature, record.signature)
+  assert.equal(stored.content, record.content)
   await deliver([badTypePath, legacyPath])
   await deliver(['https://example.invalid/tracker.png', '//example.invalid/media/' + 'b'.repeat(43)])
   await deliver(['/media/' + 'e'.repeat(43)])
   await deliver([imagePath], Date.now() - 1)
-  assert.deepEqual(requested, [imagePath, badTypePath, legacyPath, '/media/' + 'e'.repeat(43)])
+  assert.deepEqual(requested.filter(path => !path.startsWith('/api/record-sync')),
+    [imagePath, badTypePath, legacyPath, '/media/' + 'e'.repeat(43)])
   assert.deepEqual(sent, [imagePath, legacyPath, '/dove512x512.png', '/dove512x512.png']
     .map(icon => ({ title: 'Named author', icon })))
+  let periodicWork
+  listeners.get('periodicsync')({ tag: 'anproto-posts', waitUntil: promise => { periodicWork = promise } })
+  await periodicWork
 })
 
 test('archive and hosted gateway receipts trigger preview delivery for the exact post', async () => {
