@@ -9,7 +9,7 @@ const project = fileURLToPath(new URL('.', import.meta.url))
 const root = resolve(project, 'anproto-app/dist')
 const {
   DATA_DIR, HOST = '127.0.0.1', PORT = '8793', SITE_TITLE, APDS_RELAY_URL, APDS_ALTERNATE_RELAY_URL, APDS_BROWSER_DATABASE,
-  VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, SITE_FEED_AUTHOR,
+  VAPID_CONFIG_PATH, WIREDOVE_PUBLIC_SHARE_ORIGIN, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN, SITE_FEED_AUTHOR,
 } = process.env
 
 if (!DATA_DIR) throw new Error('Set DATA_DIR to a dedicated ANProto App state directory')
@@ -29,7 +29,7 @@ const siteMetadata = [
   ['anproto-record-sync', process.env.ANPROTO_RECORD_SYNC === '1' ? '1' : ''],
   ['apds-relay', APDS_RELAY_URL], ['apds-alternate-relay', APDS_ALTERNATE_RELAY_URL],
   ['apds-browser-database', APDS_BROWSER_DATABASE],
-  ['public-share-origin', WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
+  ['public-share-origin', WIREDOVE_PUBLIC_SHARE_ORIGIN || WIREDOVE_PUBLIC_SHARE_APP_ORIGIN],
   ['author-homepage', SITE_FEED_AUTHOR ? '1' : ''],
 ].filter(([, value]) => value).map(([name, value]) =>
   '<meta name="' + name + '" content="' + escapeHtml(value) + '">').join('\n')

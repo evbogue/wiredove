@@ -27,11 +27,15 @@ try {
   const port = socket.address().port
   await new Promise(done => socket.close(done))
   const origin = 'http://127.0.0.1:' + port
+  const protocol = createProtocol({ an, yaml })
+  const author = await an.gen()
+  const post = await protocol.compose(author, 'Share QR fixture', { name: 'QR Author', bio: 'Profile for the QR test.' })
+  const key = (await protocol.verify(post.signature, post.content)).author
   app = spawn(process.execPath, ['serve-app-node.js'], { env: {
     ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: join(dir, 'app'),
     APDS_ORIGIN: relay.origin, FEED_ROWS_UPSTREAM: relay.origin, ANPROTO_RECORD_SYNC: '1',
     APDS_RELAY_URL: relay.origin.replace('http:', 'ws:'),
-    WIREDOVE_PUBLIC_SHARE_ORIGIN: origin, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN: origin,
+    WIREDOVE_PUBLIC_SHARE_ORIGIN: origin, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN: '', SITE_FEED_AUTHOR: key,
   } })
   await new Promise((ready, fail) => {
     let logs = ''
@@ -44,10 +48,6 @@ try {
     app.once('error', error => { clearTimeout(timeout); fail(error) })
     app.once('exit', code => { clearTimeout(timeout); fail(Error('App exited: ' + code + '\n' + logs)) })
   })
-  const protocol = createProtocol({ an, yaml })
-  const author = await an.gen()
-  const post = await protocol.compose(author, 'Share QR fixture', { name: 'QR Author', bio: 'Profile for the QR test.' })
-  const key = (await protocol.verify(post.signature, post.content)).author
   const saved = await fetch(origin + '/api/application', { method: 'POST', body: JSON.stringify(post) })
   assert.ok(saved.ok, await saved.text())
 
@@ -64,7 +64,7 @@ try {
   await context.routeWebSocket('**/*', route => route.close())
   const page = await context.newPage()
   // Share must not preserve browsing or interaction parameters.
-  await page.goto(origin + '/?unrelated=1#author/' + encodeURIComponent(key))
+  await page.goto(origin + '/app?unrelated=1#author/' + encodeURIComponent(key))
   await page.getByRole('heading', { name: 'QR Author' }).waitFor()
   const profileButton = page.getByRole('button', { name: 'Share profile' })
   assert.match(await profileButton.innerText(), /Share/)
@@ -97,7 +97,7 @@ try {
     await qr.waitFor()
     const link = await dialog.getByRole('textbox', { name: 'Share link' }).inputValue()
     assert.equal(new URL(link).origin, origin)
-    assert.match(new URL(link).pathname, /^\/[A-Za-z0-9_-]{8,43}$/)
+    assert.equal(new URL(link).pathname, '/' + publicPathID(id).slice(0, 8))
     assert.equal(await decodeVisibleCode(), link)
     const shared = await fetch(link)
     assert.ok(shared.ok)
@@ -122,7 +122,7 @@ try {
   assert.equal(await qr.count(), 0)
   await dialog.getByRole('button', { name: 'Show QR code' }).click()
   await qr.waitFor()
-  const appLink = origin + '/#author/' + encodeURIComponent(key)
+  const appLink = origin + '/app#author/' + encodeURIComponent(key)
   assert.equal(await dialog.getByRole('textbox', { name: 'App link' }).inputValue(), appLink)
   assert.equal(await decodeVisibleCode(), appLink)
   if (process.env.SHARE_QR_SCREENSHOT) await page.screenshot({ path: process.env.SHARE_QR_SCREENSHOT })
