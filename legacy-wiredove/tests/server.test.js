@@ -421,12 +421,15 @@ test('app notification worker shows author avatar and background-syncs verified 
     addEventListener: (name, listener) => listeners.set(name, listener),
     registration: { showNotification: (title, options) => sent.push({ title, icon: options.icon }) },
   }
+  let recordFetchFails = false
   runInNewContext(await fs.readFile(new URL('../../anproto-app/public/post-notifications.js', import.meta.url), 'utf8'), {
     AbortSignal, URLSearchParams, TextEncoder, TextDecoder, atob, btoa, crypto, indexedDB,
     async fetch(path, options = {}) {
       requested.push(path)
       if (path.startsWith('/api/record-sync?recent=1')) return Response.json({ ids: [hash] })
-      if (path.startsWith('/api/record-sync?')) return Response.json({ records: [record] })
+      if (path.startsWith('/api/record-sync?')) {
+        return recordFetchFails ? new Response(null, { status: 503 }) : Response.json({ records: [record] })
+      }
       assert.equal(options.method, 'HEAD')
       assert.equal(options.redirect, 'error')
       return new Response(null, {
@@ -457,6 +460,20 @@ test('app notification worker shows author avatar and background-syncs verified 
   let periodicWork
   listeners.get('periodicsync')({ tag: 'anproto-posts', waitUntil: promise => { periodicWork = promise } })
   await periodicWork
+
+  const records = databases.get('wiredove-shadcn-preview-archive:verified-site-records-v1')
+  records.delete(hash)
+  const retry = () => {
+    let work
+    listeners.get('sync')({ tag: 'anproto-posts-retry', waitUntil: promise => { work = promise } })
+    return work
+  }
+  recordFetchFails = true
+  await assert.rejects(retry(), /Some records could not be synced yet/)
+  assert.equal(records.has(hash), false)
+  recordFetchFails = false
+  await retry()
+  assert.equal(records.get(hash).signature, signature)
 })
 
 test('archive and hosted gateway receipts trigger preview delivery for the exact post', async () => {

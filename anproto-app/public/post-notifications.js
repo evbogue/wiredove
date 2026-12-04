@@ -206,7 +206,7 @@ self.addEventListener('periodicsync', event => {
 })
 
 self.addEventListener('sync', event => {
-  if (event.tag === 'anproto-posts-retry') event.waitUntil(backgroundSync(periodicSyncLimit))
+  if (event.tag === 'anproto-posts-retry') event.waitUntil(syncRecent(periodicSyncLimit))
 })
 
 self.addEventListener('pushsubscriptionchange', event => {
