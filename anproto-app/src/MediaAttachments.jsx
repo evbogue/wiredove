@@ -1,9 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { AudioLines, Film, Paperclip, X } from 'lucide-react'
 import { createImageGallery } from '../../legacy-wiredove/client/ui/image-gallery.js'
 import { DEFAULT_MEDIA_MIME } from '../../legacy-wiredove/client/andfs.js'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { useImageSlideshow } from './hooks/use-image-slideshow'
+
+const ImageSlideshow = lazy(() => import('./ImageSlideshow'))
 
 const isPhoto = ({ type }) => type.startsWith('image/')
 const formatIcon = { audio: AudioLines, video: Film }
@@ -20,6 +23,7 @@ function Thumbnail({ file }) {
 
 export function DraftAttachmentsPreview({ attachments }) {
   const photos = useRef(null)
+  const slideshow = useImageSlideshow()
   const playable = useRef(null)
   const media = attachments.find(({ file }) => !isPhoto(file))
   useEffect(() => {
@@ -29,7 +33,7 @@ export function DraftAttachmentsPreview({ attachments }) {
     if (!images.length) return
     const sources = new Set(images.map(image => image.src))
     const gallery = createImageGallery({
-      images, layout: 'card', document: target.ownerDocument,
+      images, layout: 'card', document: target.ownerDocument, onOpen: slideshow.open,
       mediaOptions: { resolveLocalBlob: src => sources.has(src) ? src : null },
     })
     target.append(gallery)
@@ -37,7 +41,7 @@ export function DraftAttachmentsPreview({ attachments }) {
       gallery.remove()
       for (const src of sources) URL.revokeObjectURL(src)
     }
-  }, [attachments])
+  }, [attachments, slideshow.open])
   useEffect(() => {
     if (!media) return
     const url = URL.createObjectURL(media.file)
@@ -47,6 +51,9 @@ export function DraftAttachmentsPreview({ attachments }) {
 
   return <>
     <div ref={photos} className="empty:hidden" />
+    {slideshow.request && <Suspense fallback={null}>
+      <ImageSlideshow request={slideshow.request} onClose={slideshow.close} />
+    </Suspense>}
     {media?.file.type.startsWith('audio/') && <audio ref={playable} controls preload="metadata" className="max-w-full" />}
     {media?.file.type.startsWith('video/') && <video ref={playable} controls playsInline preload="metadata" className="max-h-96 max-w-full rounded-md" />}
   </>
