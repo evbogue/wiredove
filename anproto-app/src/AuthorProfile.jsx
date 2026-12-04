@@ -33,12 +33,12 @@ export function AuthorProfile({ id, name, profile, blocked, onUnblock, onMessage
           </div>
           {blocked
             ? <Button variant="outline" size="sm" onClick={onUnblock}>Unblock author</Button>
-            : <div className="flex gap-2">
+            : <div className="flex flex-wrap gap-2">
                 {followControl}
                 {profileEditControl}
                 {onMessage && <Button variant="outline" size="icon-sm" aria-label="Write public message" title="Write public message"
                   disabled={messageDisabled} onClick={onMessage}><MessageSquare /></Button>}
-                <ShareLink key={id} id={id} label="Share profile" variant="outline" iconOnly />
+                <ShareLink key={id} id={id} kind="profile" variant="outline" />
               </div>}
         </div>
         <Alert role="status" aria-atomic="true" className={saveStatus ? undefined : 'sr-only'}>

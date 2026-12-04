@@ -85,6 +85,12 @@ jobs:
         run: TEST_DENO_PARITY=1 npm run test:server
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
+      - name: ANProto App profile and post share QR acceptance
+        working-directory: .
+        run: |
+          npm --prefix anproto-app ci
+          npm --prefix anproto-app run build
+          node anproto-app/scripts/test-share-qr-browser.mjs
       - name: Website and separate-origin embed browser acceptance
         run: npm run test:browser
       - name: Real Node website and embed acceptance

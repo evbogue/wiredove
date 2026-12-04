@@ -1,67 +1,82 @@
 import { publicPathID, reservePublicShare } from '../../legacy-wiredove/client/share-link.js'
-import { useEffect, useState } from 'react'
-import { Link2 } from 'lucide-react'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { useEffect, useId, useState } from 'react'
+import { Link2, QrCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
-import { socialHref } from './messages'
+import { ShareQr } from './ShareQr'
 
 const shareOrigin = document.querySelector('meta[name="public-share-origin"]')?.content ||
   import.meta.env.WIREDOVE_PREVIEW_SHARE_ORIGIN
 
-export function ShareLink({ id, label = 'Share', className, variant = 'ghost', iconOnly = false }) {
+export function ShareLink({ id, kind = 'post', className, variant = 'ghost' }) {
   const [open, setOpen] = useState(false)
   const [result, setResult] = useState(null)
-  const [status, setStatus] = useState('')
-  const fallback = shareOrigin ? new URL('/' + publicPathID(id), shareOrigin).href
-    : new URL(socialHref(id), location.href).href
+  const [copyStatus, setCopyStatus] = useState('')
+  const [showQr, setShowQr] = useState(false)
+  const qrID = useId()
+  const fieldID = useId()
+  const profile = kind === 'profile'
+  const title = profile ? 'Share profile' : 'Share message'
+  // Start from a clean app route: never send another session's query or fragment.
+  const appRoute = new URL(location.pathname, location.origin)
+  appRoute.hash = (profile ? 'author/' : 'message/') + encodeURIComponent(id)
+  const appLink = appRoute.href
+  const fallback = shareOrigin ? new URL('/' + publicPathID(id), shareOrigin).href : appLink
 
   useEffect(() => {
     if (!open || !shareOrigin) return
     const controller = new AbortController()
     reservePublicShare(id, { signal: controller.signal }).then(url => {
-      if (!controller.signal.aborted) {
-        setResult({ id, url })
-        if (!url) setStatus('This item is not on the public server.')
-      }
+      if (!controller.signal.aborted) setResult(url ? { id, url } : {
+        id, url: appLink, app: true, notice: 'Not on the public share server. This link opens the app.',
+      })
     }).catch(() => {
-      if (!controller.signal.aborted) {
-        setResult({ id, url: fallback })
-        setStatus('Using the full public link.')
-      }
+      if (!controller.signal.aborted) setResult({ id, url: fallback, notice: 'Using the full public link.' })
     })
     return () => controller.abort()
-  }, [fallback, id, open])
+  }, [appLink, fallback, id, open])
 
-  const link = shareOrigin ? (result?.id === id ? result.url : null) : fallback
+  const selected = shareOrigin ? (result?.id === id ? result : null) : { url: appLink, app: true }
+  const link = selected?.url
 
   async function copy() {
+    if (!link) return
     try {
       await navigator.clipboard.writeText(link)
-      setStatus('Link copied.')
+      setCopyStatus('Link copied.')
     } catch {
-      setStatus('Select the link to copy it manually.')
+      setCopyStatus('Select the link to copy it manually.')
     }
   }
 
   return (
-    <Dialog open={open} onOpenChange={value => { setOpen(value); setResult(null); setStatus('') }}>
-      <DialogTrigger asChild><Button variant={variant} size={iconOnly ? 'icon-sm' : 'sm'} className={className}
-        aria-label={iconOnly ? label : undefined} title={iconOnly ? label : undefined}><Link2 />{!iconOnly && label}</Button></DialogTrigger>
-      <DialogContent aria-describedby={undefined}>
-        <DialogHeader><DialogTitle>{label === 'Share' ? 'Share message' : label}</DialogTitle>
+    <Dialog open={open} onOpenChange={value => { setOpen(value); setResult(null); setCopyStatus(''); setShowQr(false) }}>
+      <DialogTrigger asChild>
+        <Button variant={variant} size="sm" className={className} aria-label={profile ? title : undefined}>
+          <Link2 aria-hidden="true" /> Share
+        </Button>
+      </DialogTrigger>
+      <DialogContent className="max-h-[calc(100dvh-2rem)]">
+        <DialogHeader className="pr-8">
+          <DialogTitle>{title}</DialogTitle>
+          <DialogDescription>Copy the link or show a QR code to share it with another phone.</DialogDescription>
         </DialogHeader>
-        <Field>
-          <FieldLabel>{shareOrigin ? 'Share link' : 'Local link'}
-            <Input readOnly value={link || ''} onFocus={event => event.target.select()} />
-          </FieldLabel>
-          <Button onClick={copy} disabled={!link}>Copy link</Button>
-          <div role="status" aria-atomic="true" className={status || (shareOrigin && result?.id !== id) ? undefined : 'sr-only'}>
-            {status ? <Alert role={undefined}><AlertDescription>{status}</AlertDescription></Alert>
-              : shareOrigin && result?.id !== id ? 'Preparing link…' : ''}
+        <Field className="min-w-0">
+          <FieldLabel htmlFor={fieldID}>{selected?.app ? 'App link' : 'Share link'}</FieldLabel>
+          <Input id={fieldID} readOnly value={link || ''} onFocus={event => event.target.select()} />
+          <div className="flex flex-wrap gap-2">
+            <Button onClick={copy} disabled={!link}>Copy link</Button>
+            <Button variant="outline" onClick={() => setShowQr(value => !value)} disabled={!link}
+              aria-expanded={showQr} aria-controls={showQr ? qrID : undefined}>
+              <QrCode aria-hidden="true" />{showQr ? 'Hide QR code' : 'Show QR code'}
+            </Button>
           </div>
+          <div role="status" aria-atomic="true" className={copyStatus || selected?.notice || !selected ? 'text-xs text-muted-foreground' : 'sr-only'}>
+            {copyStatus || selected?.notice || (!selected ? 'Preparing link…' : '')}
+          </div>
+          {showQr && link && <ShareQr key={link} id={qrID} link={link} />}
         </Field>
       </DialogContent>
     </Dialog>
