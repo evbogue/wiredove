@@ -33,7 +33,8 @@ try {
   const key = (await protocol.verify(post.signature, post.content)).author
   app = spawn(process.execPath, ['serve-app-node.js'], { env: {
     ...process.env, HOST: '127.0.0.1', PORT: String(port), DATA_DIR: join(dir, 'app'),
-    APDS_ORIGIN: relay.origin, FEED_ROWS_UPSTREAM: relay.origin, ANPROTO_RECORD_SYNC: '1',
+    // Exercise share routes with the signed HTTP archive; gossip sync is tested separately.
+    APDS_ORIGIN: relay.origin, FEED_ROWS_UPSTREAM: relay.origin, ANPROTO_RECORD_SYNC: '0',
     APDS_RELAY_URL: relay.origin.replace('http:', 'ws:'),
     WIREDOVE_PUBLIC_SHARE_ORIGIN: origin, WIREDOVE_PUBLIC_SHARE_APP_ORIGIN: '', SITE_FEED_AUTHOR: key,
   } })
@@ -95,6 +96,7 @@ try {
     const show = dialog.getByRole('button', { name: 'Show QR code' })
     await show.click()
     await qr.waitFor()
+    assert.equal(await dialog.getByText(/scan with the camera|copy the link or show a qr code/i).count(), 0)
     const link = await dialog.getByRole('textbox', { name: 'Share link' }).inputValue()
     assert.equal(new URL(link).origin, origin)
     assert.equal(new URL(link).pathname, '/' + publicPathID(id).slice(0, 8))

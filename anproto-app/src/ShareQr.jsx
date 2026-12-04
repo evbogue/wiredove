@@ -31,14 +31,11 @@ export function ShareQr({ id, link }) {
   return (
     <div id={id} className="flex min-w-0 flex-col items-center gap-2 rounded-lg border p-3 text-center">
       {code?.path
-        ? <>
-            <svg role="img" aria-label="QR code for the share link" viewBox={`0 0 ${code.size} ${code.size}`}
-              className="aspect-square w-full max-w-56" shapeRendering="crispEdges">
-              <rect width={code.size} height={code.size} fill="#fff" />
-              <path d={code.path} fill="#000" />
-            </svg>
-            <p className="text-xs text-muted-foreground">Scan with the camera on another phone.</p>
-          </>
+        ? <svg role="img" aria-label="QR code for the share link" viewBox={`0 0 ${code.size} ${code.size}`}
+            className="aspect-square w-full max-w-56" shapeRendering="crispEdges">
+            <rect width={code.size} height={code.size} fill="#fff" />
+            <path d={code.path} fill="#000" />
+          </svg>
         : <p role="status" className="text-xs text-muted-foreground">
             {code?.error ? 'Couldn’t create a QR code. You can still copy the link.' : 'Preparing QR code…'}
           </p>}

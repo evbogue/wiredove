@@ -2,7 +2,7 @@ import { publicPathID, reservePublicShare } from '../../legacy-wiredove/client/s
 import { useEffect, useId, useState } from 'react'
 import { Link2, QrCode } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog'
 import { Field, FieldLabel } from '@/components/ui/field'
 import { Input } from '@/components/ui/input'
 import { ShareQr } from './ShareQr'
@@ -58,10 +58,9 @@ export function ShareLink({ id, kind = 'post', className, variant = 'ghost' }) {
           <Link2 aria-hidden="true" /> Share
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)]">
+      <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-2rem)]">
         <DialogHeader className="pr-8">
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>Copy the link or show a QR code to share it with another phone.</DialogDescription>
         </DialogHeader>
         <Field className="min-w-0">
           <FieldLabel htmlFor={fieldID}>{selected?.app ? 'App link' : 'Share link'}</FieldLabel>
