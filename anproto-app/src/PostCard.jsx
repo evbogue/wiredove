@@ -33,18 +33,21 @@ export function PostCard({ post, repoName, profile, replyContext, recipientConte
           </a>
           {versions.length > 0 && ' · Edited'}
         </span>
-        {!concealed && replyContext && (
-          <a className="min-w-0 truncate underline-offset-2 hover:underline focus-visible:underline"
-            href={socialHref(replyContext.id)}>
-            {replyContext.author ? 'Replying to ' + replyContext.author : 'Replying to a message'}
-          </a>
-        )}
         {!concealed && recipientContext && (
           <a className="min-w-0 truncate underline-offset-2 hover:underline focus-visible:underline"
             href={socialHref(recipientContext.id)}>To {recipientContext.name}</a>
         )}
       </MessageAuthorHeader>
       <CardContent>
+        {!concealed && replyContext && (
+          <a className="mb-2 block min-w-0 rounded-r-md border-l-2 border-muted-foreground/40 bg-muted/50 px-2 py-1 text-xs text-muted-foreground underline-offset-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
+            href={socialHref(replyContext.id)}>
+            <span className="block truncate font-medium">
+              {replyContext.author ? 'Replying to ' + replyContext.author : 'Replying to a message'}
+            </span>
+            {replyContext.excerpt && <span className="block truncate">{replyContext.excerpt}</span>}
+          </a>
+        )}
         {concealed
           ? (blocked ? 'Author blocked.' : muted ? 'Author muted.' : 'Message hidden.')
           : gitLinks ? <GitCardBody key={post.id + ':' + (gitLinks.commit || '')} post={post} links={gitLinks} repoName={repoName} />
