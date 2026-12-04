@@ -455,7 +455,7 @@ test('app notification worker shows author avatar and background-syncs verified 
   await deliver([imagePath], Date.now() - 1)
   assert.deepEqual(requested.filter(path => !path.startsWith('/api/record-sync')),
     [imagePath, badTypePath, legacyPath, '/media/' + 'e'.repeat(43)])
-  assert.deepEqual(sent, [imagePath, legacyPath, '/dove512x512.png', '/dove512x512.png']
+  assert.deepEqual(sent, [imagePath, legacyPath, '/anproto-app-192.png?v=2', '/anproto-app-192.png?v=2']
     .map(icon => ({ title: 'Named author', icon })))
   let periodicWork
   listeners.get('periodicsync')({ tag: 'anproto-posts', waitUntil: promise => { periodicWork = promise } })

@@ -1,4 +1,4 @@
-const fallbackNotificationIcon = '/dove512x512.png'
+const fallbackNotificationIcon = '/anproto-app-192.png?v=2'
 const recordStoreName = 'wiredove-shadcn-preview-archive:verified-site-records-v1'
 const syncStateStoreName = 'wiredove-shadcn-background-sync-v1'
 const syncStateKey = 'state'

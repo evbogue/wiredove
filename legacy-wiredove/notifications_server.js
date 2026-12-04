@@ -16,7 +16,10 @@ const DEFAULTS = {
   vapidSubject: 'mailto:ops@wiredove.net',
   pushIconUrl: 'https://wiredove.net/dovepurple_sm.png',
   feedRowsUpstream: 'https://pub.wiredove.net',
-  relayPollIntervalMs: 0,
+  relayUrl: 'https://pub.wiredove.net',
+  // Relay-fed push is on by default so assistant posts notify subscribers
+  // without a production env opt-in; NOTIFICATIONS_RELAY_POLL_MS=0 disables.
+  relayPollIntervalMs: 5000,
   relayPollOverlapMs: 60000,
 }
 
@@ -257,13 +260,13 @@ export async function createNotificationsService({ webpush = defaultWebpush, ...
     vapidSubject: env.VAPID_SUBJECT ?? DEFAULTS.vapidSubject,
     pushIconUrl: env.PUSH_ICON_URL ?? DEFAULTS.pushIconUrl,
     feedRowsUpstream: env.FEED_ROWS_UPSTREAM ?? DEFAULTS.feedRowsUpstream,
-    relayUrl: env.NOTIFICATIONS_RELAY_URL,
-    relayPollIntervalMs: env.NOTIFICATIONS_RELAY_POLL_MS,
+    relayUrl: env.NOTIFICATIONS_RELAY_URL ?? DEFAULTS.relayUrl,
+    relayPollIntervalMs: env.NOTIFICATIONS_RELAY_POLL_MS ?? DEFAULTS.relayPollIntervalMs,
     relayPollOverlapMs: env.NOTIFICATIONS_RELAY_POLL_OVERLAP_MS,
     fetchImpl: fetch,
     ...Object.fromEntries(Object.entries(options).filter(([, value]) => value !== undefined)),
   }
-  settings.relayUrl = settings.relayUrl || settings.feedRowsUpstream
+  settings.relayUrl = settings.relayUrl || DEFAULTS.relayUrl
   settings.relayPollIntervalMs = Math.max(0, Number(settings.relayPollIntervalMs) || 0)
   settings.relayPollOverlapMs = Math.max(0, Number(settings.relayPollOverlapMs ?? DEFAULTS.relayPollOverlapMs) || 0)
   settings.relayStateFile = settings.relayStateFile || settings.dataDir + '/notification-relay-state.json'
