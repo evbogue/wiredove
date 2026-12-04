@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path'
 import { spawn } from 'node:child_process'
 import { createServer, request as httpRequest } from 'node:http'
 import { once } from 'node:events'
+import { runInNewContext } from 'node:vm'
 import { an } from '../vendor/anproto/an.js'
 import { yaml } from '../vendor/apds/yaml.js'
 import { createNotificationsService } from '../notifications_server.js'
@@ -17,7 +18,7 @@ import { memoryStore } from '../vendor/andfs/stores.js'
 import { createAndFSMediaClient, readAndFSMedia } from '../client/andfs.js'
 
 const repository = resolve(import.meta.dirname, '..')
-const fixture = async () => {
+const fixture = async ({ withAPDS = true } = {}) => {
   const root = await fs.mkdtemp(join(tmpdir(), 'wiredove-server-'))
   const data = join(root, 'private-state')
   await fs.mkdir(data)
@@ -25,9 +26,9 @@ const fixture = async () => {
     await fs.mkdir(resolve(root, name, '..'), { recursive: true })
     await fs.writeFile(join(root, name), name.endsWith('.html') ? '<!doctype html><title>Wiredove</title>' : '/* fixture */')
   }
-  const apds = await launchAPDS(join(root, 'apds'))
-  const env = { ...process.env, APDS_ORIGIN: apds.origin, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data, VAPID_CONFIG_PATH: join(data, 'vapid.json') }
-  return { root, data, env, async close() { await apds.stop(); await fs.rm(root, { recursive: true, force: true }) } }
+  const apds = withAPDS ? await launchAPDS(join(root, 'apds')) : null
+  const env = { ...process.env, APDS_ORIGIN: apds?.origin, HOST: '127.0.0.1', PORT: '0', DATA_DIR: data, VAPID_CONFIG_PATH: join(data, 'vapid.json') }
+  return { root, data, env, async close() { await apds?.stop(); await fs.rm(root, { recursive: true, force: true }) } }
 }
 
 async function start(f, runtime = 'node') {
@@ -213,7 +214,7 @@ test('Node HTTP routes, signatures, media, notifications and disk restart', asyn
 })
 
 test('push payload and expired subscription pruning use injected delivery only', async () => {
-  const f = await fixture(), sent = []
+  const f = await fixture({ withAPDS: false }), sent = []
   try {
     const webpush = {
       generateVAPIDKeys: () => ({ publicKey: 'fixture-public', privateKey: 'fixture-private' }), setVapidDetails() {},
@@ -232,7 +233,7 @@ test('push payload and expired subscription pruning use injected delivery only',
 })
 
 test('preview alerts include fresh replies and media, suppress old posts and replays across restarts', async () => {
-  const f = await fixture()
+  const f = await fixture({ withAPDS: false })
   const sent = []
   const options = {
     dataDir: f.data, subsFile: join(f.data, 'subscriptions.json'), configFile: f.env.VAPID_CONFIG_PATH,
@@ -256,16 +257,155 @@ test('preview alerts include fresh replies and media, suppress old posts and rep
       const signature = key.slice(0, 44) + Buffer.from(signed).toString('base64')
       return { id: await an.hash(signature), signature, content }
     }
-    const reply = await sign({ reply: 'parent' }, 'A reply', 1000)
-    const media = await sign({ media_url: '/#fixture' }, '', 1000)
+    const avatar = 'a'.repeat(43)
+    const reply = await sign({ reply: 'parent', name: 'Named author', image: '/#' + avatar }, 'A reply', 1000)
+    const media = await sign({ media_url: '/#fixture', image: 'https://example.invalid/tracker.png' }, '', 1000)
     await service.confirmPost(await sign({}, 'Late arrival', 300001))
     await service.confirmPost(await sign({}, 'Future timestamp', -60000))
     await service.confirmPost({ ...reply, content: 'changed' })
     await Promise.all([service.confirmPost(reply), service.confirmPost(media), service.confirmPost(reply)])
     await (await createNotificationsService(options)).confirmPost(reply)
     assert.deepEqual(sent.map(item => item.post.hash).sort(), [reply.id, media.id].sort())
+    assert.equal(sent.find(item => item.post.hash === reply.id).post.title, 'Named author')
+    assert.deepEqual(sent.find(item => item.post.hash === reply.id).post.avatarPaths, ['/media/' + avatar])
+    assert.equal(sent.find(item => item.post.hash === media.id).post.title, key.slice(0, 10))
+    assert.deepEqual(sent.find(item => item.post.hash === media.id).post.avatarPaths, [])
     assert.ok(sent.every(item => item.ttl <= 300 && item.ttl > 0 && item.endpoint.endsWith('/api/notifications/subscribe')))
   } finally { await f.close() }
+})
+
+test('relay-fed notifications deliver fresh relay posts once, including content lookup', async () => {
+  const f = await fixture({ withAPDS: false })
+  const sent = []
+  try {
+    const key = await an.gen()
+    async function sign(body) {
+      const content = await yaml.create({ name: 'Relay fixture' }, body)
+      const signature = await an.sign(await an.hash(content), key)
+      return { id: await an.hash(signature), signature, content }
+    }
+    const inline = await sign('Inline relay post')
+    const lookup = await sign('Lookup relay post')
+    const lookupContentHash = await an.hash(lookup.content)
+    const nextSince = Date.now()
+    const service = await createNotificationsService({
+      dataDir: f.data, subsFile: join(f.data, 'subscriptions.json'), configFile: f.env.VAPID_CONFIG_PATH,
+      relayUrl: 'https://relay.example', relayPollOverlapMs: 60000,
+      webpush: {
+        generateVAPIDKeys: () => ({ publicKey: 'fixture', privateKey: 'fixture' }), setVapidDetails() {},
+        async sendNotification(sub, bytes) { sent.push(JSON.parse(bytes).hash) },
+      },
+      fetchImpl: async (url, init = {}) => {
+        const parsed = new URL(url)
+        if (parsed.pathname === '/gossip/poll') {
+          const since = Number(parsed.searchParams.get('since'))
+          return Response.json(since >= nextSince
+            ? { messages: [], nextSince }
+            : { messages: [inline.content, inline.signature, lookup.signature], nextSince })
+        }
+        if (parsed.pathname === '/gossip' && init.body === lookupContentHash) {
+          return Response.json({ messages: [lookup.content] })
+        }
+        return Response.json({ messages: [] })
+      },
+    })
+    await service.handleRequest(new Request('https://local/api/notifications/subscribe', {
+      method: 'POST', body: JSON.stringify({ endpoint: 'https://example.invalid/device', keys: { auth: 'fixture', p256dh: 'fixture' } }),
+    }))
+    assert.equal((await service.pollRelayOnce()).seen, 2)
+    assert.deepEqual(sent.sort(), [inline.id, lookup.id].sort())
+    await service.pollRelayOnce()
+    assert.equal(sent.length, 2)
+    const state = JSON.parse(await fs.readFile(join(f.data, 'notification-relay-state.json'), 'utf8'))
+    assert.ok(Number.isSafeInteger(state.cursor))
+  } finally { await f.close() }
+})
+
+test('relay polling retries still-fresh missing content after cursor advance and restart', async () => {
+  const f = await fixture({ withAPDS: false })
+  const delivered = []
+  try {
+    const key = await an.gen()
+    const content = await yaml.create({ name: 'Relay author' }, 'Content arrived late')
+    const hash = await an.hash(content)
+    const signature = await an.sign(hash, key)
+    const id = await an.hash(signature)
+    const cursor = Date.now()
+    let ready = false
+    let lookups = 0
+    const options = {
+      dataDir: f.data, subsFile: join(f.data, 'subscriptions.json'), configFile: f.env.VAPID_CONFIG_PATH,
+      relayUrl: 'https://relay.example', relayPollOverlapMs: 0,
+      webpush: {
+        generateVAPIDKeys: () => ({ publicKey: 'fixture', privateKey: 'fixture' }), setVapidDetails() {},
+        async sendNotification(sub, bytes) { delivered.push(JSON.parse(bytes).hash) },
+      },
+      fetchImpl: async (url, init = {}) => {
+        const { pathname, searchParams } = new URL(url)
+        if (pathname === '/gossip/poll') {
+          return Response.json({
+            messages: Number(searchParams.get('since')) < cursor ? [signature, signature] : [], nextSince: cursor,
+          })
+        }
+        assert.equal(pathname, '/gossip')
+        assert.equal(init.body, hash)
+        lookups++
+        return Response.json({ messages: ready ? [content] : [] })
+      },
+    }
+    const service = await createNotificationsService(options)
+    await service.handleRequest(new Request('https://local/api/notifications/subscribe', {
+      method: 'POST', body: JSON.stringify({ endpoint: 'https://example.invalid/device', keys: { auth: 'fixture', p256dh: 'fixture' } }),
+    }))
+    assert.equal((await service.pollRelayOnce()).seen, 0)
+    assert.equal(lookups, 1)
+    assert.deepEqual(delivered, [])
+    assert.deepEqual(JSON.parse(await fs.readFile(join(f.data, 'notification-relay-state.json'), 'utf8')).pending, [signature])
+    ready = true
+    const restarted = await createNotificationsService(options)
+    assert.equal((await restarted.pollRelayOnce()).seen, 1)
+    assert.deepEqual(delivered, [id])
+    assert.equal((await restarted.pollRelayOnce()).seen, 0)
+    assert.equal(lookups, 2)
+    assert.deepEqual(delivered, [id])
+  } finally { await f.close() }
+})
+
+test('app notification worker shows author avatar, or the site icon for unsafe or missing photos', async () => {
+  const listeners = new Map(), sent = [], requested = []
+  const hash = 'a'.repeat(43) + '='
+  const imagePath = '/media/' + 'b'.repeat(43)
+  const badTypePath = '/media/' + 'c'.repeat(43)
+  const legacyPath = '/blobs/' + 'd'.repeat(41) + '%2B%2F%3D'
+  runInNewContext(await fs.readFile(new URL('../../anproto-app/public/post-notifications.js', import.meta.url), 'utf8'), {
+    AbortSignal,
+    async fetch(path, options) {
+      requested.push(path)
+      assert.equal(options.method, 'HEAD')
+      assert.equal(options.redirect, 'error')
+      return new Response(null, {
+        status: path === imagePath || path === legacyPath || path === badTypePath ? 200 : 404,
+        headers: { 'content-type': path === badTypePath ? 'text/html' : 'image/png' },
+      })
+    },
+    self: {
+      addEventListener: (name, listener) => listeners.set(name, listener),
+      registration: { showNotification: (title, options) => sent.push({ title, icon: options.icon }) },
+    },
+  })
+  async function deliver(avatarPaths, expiresAt = Date.now() + 10000) {
+    let work
+    listeners.get('push')({ data: { json: () => ({ hash, title: 'Named author', expiresAt, avatarPaths }) }, waitUntil: promise => { work = promise } })
+    await work
+  }
+  await deliver([imagePath])
+  await deliver([badTypePath, legacyPath])
+  await deliver(['https://example.invalid/tracker.png', '//example.invalid/media/' + 'b'.repeat(43)])
+  await deliver(['/media/' + 'e'.repeat(43)])
+  await deliver([imagePath], Date.now() - 1)
+  assert.deepEqual(requested, [imagePath, badTypePath, legacyPath, '/media/' + 'e'.repeat(43)])
+  assert.deepEqual(sent, [imagePath, legacyPath, '/dove512x512.png', '/dove512x512.png']
+    .map(icon => ({ title: 'Named author', icon })))
 })
 
 test('archive and hosted gateway receipts trigger preview delivery for the exact post', async () => {

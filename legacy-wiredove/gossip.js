@@ -23,8 +23,11 @@ export const setPeerEnabled = (id, enabled) => {
   else pausedPeers.add(id)
 }
 
-// Shared round-robin cursor for hash requests (see sendTry).
+// Spread first requests across peers, then rotate each outstanding hash
+// independently so interleaved retries can't keep hitting the same peer.
 let nextPeer = 0
+const lastHashPeer = new Map()
+const maxTrackedHashes = 4096
 
 export const sendTry = message => {
   const room = chan
@@ -35,8 +38,11 @@ export const sendTry = message => {
     // rotating across the room, so a popular record isn't answered by
     // every peer that holds it. Retries (re-queued by the caller) advance
     // the cursor, so each attempt asks a different peer.
-    const peer = targets[nextPeer % targets.length]
-    nextPeer += 1
+    const last = targets.indexOf(lastHashPeer.get(message))
+    const peer = targets[(last < 0 ? nextPeer++ : last + 1) % targets.length]
+    lastHashPeer.delete(message)
+    lastHashPeer.set(message, peer)
+    if (lastHashPeer.size > maxTrackedHashes) lastHashPeer.delete(lastHashPeer.keys().next().value)
     room.sendHash(message, [peer])
   } else room.sendBlob(message, targets)
 }
@@ -115,6 +121,8 @@ export const stopRoom = async () => {
   const previous = chan
   chan = null
   pausedPeers.clear()
+  lastHashPeer.clear()
+  nextPeer = 0
   roomReady = createRoomReady()
   await previous?.leave()
 }

@@ -182,9 +182,7 @@ const sendHttp = async (msg, state = connections.get(primaryRelay)) => {
 // Keep exact outgoing bytes until the relay accepts them. The network queue
 // does not await its senders, so retries belong to each relay connection.
 const flushHttp = async state => {
-  if (state.sending || state.abort.signal.aborted) return
-  clearTimeout(state.sendTimer)
-  state.sendTimer = null
+  if (state.sending || state.sendTimer !== null || state.abort.signal.aborted) return
   state.sending = true
   try {
     while (state.outbox.size && !state.abort.signal.aborted) {
@@ -195,7 +193,10 @@ const flushHttp = async state => {
   } finally {
     state.sending = false
     if (state.outbox.size && !state.abort.signal.aborted) {
-      state.sendTimer = setTimeout(() => void flushHttp(state), state.sendDelay)
+      state.sendTimer = setTimeout(() => {
+        state.sendTimer = null
+        void flushHttp(state)
+      }, state.sendDelay)
       state.sendDelay = Math.min(state.sendDelay * 2, 60000)
     } else state.sendDelay = 1000
   }

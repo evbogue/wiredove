@@ -77,6 +77,43 @@ test('artifact retry preserves exact bytes across restart, blocks another signat
   assert(changes === 1, 'Unsubscribed listener was retained')
 })
 
+test('a staged artifact can render before delivery and remains retryable', async () => {
+  const keypair = await an.gen(), state = new Map(), blobs = new Map()
+  const store = { get: key => state.get(key), set: (key, value) => state.set(key, structuredClone(value)) }
+  const protocol = { keypair: () => keypair, pubkey: () => keypair.slice(0,44), get: key => blobs.get(key), put: (key,value) => blobs.set(key,value), make: async value => blobs.set(await an.hash(value),value), add: async signature => blobs.set(await an.hash(signature),signature), getHashLog: () => [], getOpenedLog: () => [], createYaml: (meta,body) => JSON.stringify({ ...meta, body }) }
+  let release, started
+  const barrier = new Promise(resolve => { release = resolve })
+  const delivering = new Promise(resolve => { started = resolve })
+  const written = []
+  const session = createArtifactSession({ protocol, store, endpoint: 'http://local/api/application', fetchImpl: async (_url, options) => {
+    const record = JSON.parse(options.body)
+    written.push(record)
+    started()
+    if (written.length === 1) await barrier
+    return Response.json({ id: record.id, saved: true, relayed: written.length > 1 })
+  } })
+  const parent = await an.hash('thread parent'), recipient = keypair.slice(0,44)
+  const staged = []
+  const publishing = session.publish('Show me in the thread', { reply: parent, replyto: recipient }, async record => {
+    assert((await session.pending())[0]?.id === record.id, 'Staging must follow durable outbox write')
+    assert(written.length === 0, 'Staging must precede delivery')
+    assert(JSON.parse(record.content).reply === parent)
+    staged.push(record)
+    throw Error('A renderer failure does not block delivery')
+  })
+  await delivering
+  assert(staged.length === 1 && staged[0].id === written[0].id)
+  assert((await session.pending())[0]?.id === staged[0].id)
+  release()
+  const offline = await publishing
+  assert(!offline.relayed)
+  await session.retry()
+  assert(written.length === 2
+    && written[1].signature === staged[0].signature
+    && written[1].content === staged[0].content
+    && !(await session.pending()).length)
+})
+
 test('backend local save without relay confirmation retains exact outbox bytes', async () => {
   const keypair = await an.gen(), state = new Map(), blobs = new Map()
   const store = { get: key => state.get(key), set: (key, value) => state.set(key, value) }
