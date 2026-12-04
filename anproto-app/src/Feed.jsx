@@ -33,6 +33,12 @@ import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wired
 import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, saveFirstPage, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 
 const feedPollInterval = 10000
+const feedReconnectDelays = [500, 1500]
+
+function isFeedConnectionError(error) {
+  return error?.name === 'TimeoutError' || (error instanceof TypeError &&
+    /failed to fetch|networkerror|load failed|network request failed|dynamically imported module|importing a module script failed/i.test(error.message))
+}
 const homeFeedDays = 30
 const homeFeedMaxAge = homeFeedDays * 24 * 60 * 60 * 1000
 
@@ -408,6 +414,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     const controller = new AbortController()
     let timer
     let running = false
+    let reconnectAttempts = 0
     let gitCheckpoint
     let siteCheckpoint
     const siteSync = document.querySelector('meta[name="anproto-record-sync"]')?.content === '1'
@@ -434,6 +441,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     async function refresh() {
       if (controller.signal.aborted || document.hidden || running) return
       running = true
+      let nextDelay = feedPollInterval
       try {
         if (siteSync) await siteSync(controller.signal, showSiteSnapshot, tipAuthors.current, additionalTipSources())
         else if (siteApp) showSiteSnapshot(await readFeed(false, controller.signal, siteCheckpoint, false))
@@ -441,17 +449,25 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         await startPeerSync()
         if (!controller.signal.aborted) {
           setLoaded(true)
+          reconnectAttempts = 0
           setFeedError('')
         }
         await refreshGit(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]))
       } catch (error) {
         if (!controller.signal.aborted) {
           setLoaded(true)
-          setFeedError(error.message)
+          // On mobile, visibility can return before the browser can fetch.
+          // Retain the current snapshot and retry briefly before showing an error.
+          const connectionError = isFeedConnectionError(error)
+          if (connectionError && reconnectAttempts < feedReconnectDelays.length) {
+            nextDelay = feedReconnectDelays[reconnectAttempts++]
+          } else {
+            setFeedError(connectionError ? 'Couldn’t reconnect to refresh the feed.' : error.message)
+          }
         }
       } finally {
         running = false
-        if (!controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, feedPollInterval)
+        if (!controller.signal.aborted && !document.hidden) timer = setTimeout(refresh, nextDelay)
       }
     }
 
