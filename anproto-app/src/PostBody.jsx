@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from 'react'
+import { lazy, Suspense, useLayoutEffect, useRef } from 'react'
 import { IndexedDBBlobStore } from '../../legacy-wiredove/anproto_blob.js'
 import { renderLegacyMedia } from '../../legacy-wiredove/client/ui/legacy-media.js'
 import { disposeMedia, renderAndFSMedia } from '../../legacy-wiredove/client/ui/media-render.js'
@@ -10,6 +10,9 @@ import { previewMediaStore } from './social'
 import { appendFormattedText } from '../../legacy-wiredove/client/ui/body.js'
 import { mediaMime } from '../../legacy-wiredove/client/ui/hash-media.js'
 import { gitHref } from './git-route.js'
+import { useImageSlideshow } from './hooks/use-image-slideshow'
+
+const ImageSlideshow = lazy(() => import('./ImageSlideshow'))
 
 let legacyStore
 const mediaOptions = { store: previewMediaStore, fetchImpl: fetchPeerMedia, fetchFile: fetchConventionalImage, rootMargin: '0px' }
@@ -69,6 +72,7 @@ async function renderLocalBlob(target, url, signal) {
 
 export function PostBody({ body, attachment }) {
   const container = useRef(null)
+  const slideshow = useImageSlideshow()
   useLayoutEffect(() => {
     const target = container.current
     const fragment = target.ownerDocument.createDocumentFragment()
@@ -93,6 +97,7 @@ export function PostBody({ body, attachment }) {
       layout: 'card',
       acceptMarkdownImage: src => Boolean(andfsImageMetadata(src) || localBlobURL(src) || isMessageHash(src)),
       resolveImage: resolvePeerImage,
+      onOpen: slideshow.open,
       showUnavailableAlt: true,
       mediaOptions: { ...mediaOptions, resolveLocalBlob: localBlobURL },
     })
@@ -114,7 +119,12 @@ export function PostBody({ body, attachment }) {
       }
     }
     return () => disposeMedia(target)
-  }, [body, attachment])
+  }, [body, attachment, slideshow.open])
 
-  return <div ref={container} className="preview-post-body overflow-x-auto [overflow-wrap:anywhere]" />
+  return <>
+    <div ref={container} className="preview-post-body overflow-x-auto [overflow-wrap:anywhere]" />
+    {slideshow.request && <Suspense fallback={null}>
+      <ImageSlideshow request={slideshow.request} onClose={slideshow.close} />
+    </Suspense>}
+  </>
 }
