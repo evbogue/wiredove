@@ -246,6 +246,9 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   })
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
     usePostPages(pageablePosts, { view: pagedView, active, localIds })
+  // A failed refresh is non-essential when cached/peer posts are already
+  // visible; keep it in the console and let the next poll retry silently.
+  const showFeedError = Boolean(feedError && !pageablePosts.length && !target && !authorPosts.length)
   const { virtualPage, visibleIds, repliesByParent } = useVirtualPage({
     target, threadRows, visiblePage, blocked, sentReplies, searching, byId,
   })
@@ -446,6 +449,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         await refreshGit(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]))
       } catch (error) {
         if (!controller.signal.aborted) {
+          console.warn('Could not refresh feed', error)
           setLoaded(true)
           setFeedError(error.message)
         }
@@ -753,7 +757,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         : <h2 className={route ? 'font-semibold' : 'sr-only'}>{searching ? 'Search results' : route?.kind === 'message' ? 'Thread' : route ? 'Lookup' : 'Feed'}</h2>}
       {!readOnly && profileMessage && renderInlineComposer(composition)}
       {loading && <p role="status" className="text-muted-foreground">Loading feed…</p>}
-      {feedError && (
+      {showFeedError && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
             {feedError}
@@ -821,7 +825,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
           {!online && <Button variant="link" asChild><a href="#peers">Open Peers</a></Button>}
         </Empty>
       )}
-      {!missingId && !loading && !feedError && (searching ? !pageablePosts.length : route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !pageablePosts.length) && (
+      {!missingId && !loading && !showFeedError && (searching ? !pageablePosts.length : route ? (route.kind === 'message' ? !target : !blocked(route.id) && !authorPosts.length) : !pageablePosts.length) && (
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
