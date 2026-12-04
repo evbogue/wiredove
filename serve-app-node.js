@@ -59,6 +59,19 @@ const sourceGateway = createWorkspaceGitGateway(process.env.ANPROTO_GIT_UPSTREAM
 if ((sourceRepo || sourceGateway) && (!sourceGateway || !/^[A-Za-z0-9_-]{43}$/.test(sourceRepo || ''))) {
   throw Error('Set ANPROTO_GIT_REPO and ANPROTO_GIT_UPSTREAM for the source gateway')
 }
+const repositoryGateways = new Map(sourceGateway ? [[sourceRepo, sourceGateway]] : [])
+if (process.env.ANPROTO_GIT_REPOSITORIES) {
+  const repositories = JSON.parse(process.env.ANPROTO_GIT_REPOSITORIES)
+  if (!repositories || typeof repositories !== 'object' || Array.isArray(repositories)) {
+    throw Error('ANPROTO_GIT_REPOSITORIES must map full repository IDs to upstream origins')
+  }
+  for (const [id, origin] of Object.entries(repositories)) {
+    if (!/^[A-Za-z0-9_-]{43}$/.test(id) || repositoryGateways.has(id) || typeof origin !== 'string' || !origin) {
+      throw Error('Invalid or duplicate repository in ANPROTO_GIT_REPOSITORIES')
+    }
+    repositoryGateways.set(id, createWorkspaceGitGateway(origin))
+  }
+}
 
 const server = createNodeServer(async request => {
   const { pathname, search } = new URL(request.url)
@@ -75,13 +88,19 @@ const server = createNodeServer(async request => {
       'content-type': 'text/html; charset=utf-8', 'cache-control': 'private, no-store', 'vary': 'Cookie',
     } })
   }
-  if (sourceGateway) {
-    const transport = '/git/' + sourceRepo + '.git/'
-    const advertise = request.method === 'GET' && pathname === transport + 'info/refs' && search === '?service=git-upload-pack'
-    const fetchPack = request.method === 'POST' && pathname === transport + 'git-upload-pack' && !search
-    const browse = read && (pathname.startsWith('/api/git/' + sourceRepo + '/') || pathname.startsWith('/git/' + sourceRepo + '/'))
-    const activity = request.method === 'GET' && pathname === '/gossip/poll'
-    if (advertise || fetchPack || browse || activity) return await sourceGateway(request) || new Response(null, { status: 404 })
+  const transport = /^\/git\/([A-Za-z0-9_-]{43})\.git\/(.*)$/.exec(pathname)
+  const browse = /^\/(?:api\/)?git\/([A-Za-z0-9_-]{43})\//.exec(pathname)
+  if (repositoryGateways.size && (transport || browse)) {
+    const gateway = repositoryGateways.get((transport || browse)[1])
+    const advertise = request.method === 'GET' && transport?.[2] === 'info/refs' && search === '?service=git-upload-pack'
+    const fetchPack = request.method === 'POST' && transport?.[2] === 'git-upload-pack' && !search
+    if (gateway && (advertise || fetchPack || (read && browse))) {
+      return await gateway(request) || new Response(null, { status: 404 })
+    }
+    return new Response(null, { status: 404 })
+  }
+  if (sourceGateway && request.method === 'GET' && pathname === '/gossip/poll') {
+    return await sourceGateway(request) || new Response(null, { status: 404 })
   }
   if (shareAssetPaths.has(pathname)) return shareAssets(request)
   if ((request.method === 'POST' && notificationWrites.has(pathname)) || apiPaths.has(pathname) || (read && readPaths.test(pathname))

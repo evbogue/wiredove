@@ -275,6 +275,24 @@ The ANBot units keep only their serving selection, identity, and caches.
 APDS holds the durable signed records and AndFS blocks. Keep the writer's
 signing key private. The production Git endpoints accept read operations.
 
+### Staging multiple Git repositories
+
+Keep the primary repository configured with `ANPROTO_GIT_REPO` and
+`ANPROTO_GIT_UPSTREAM`. Set `ANPROTO_GIT_REPOSITORIES` to a JSON object
+mapping additional full URL-safe repository IDs to their read origins. Use
+one ANBot selection directory and listener per repository. All listeners
+can use the same local `ANBOT_APDS_ORIGIN`. The app routes clone, fetch,
+and repository-scoped browser reads by full ID. The primary still serves
+the existing gossip poll. Give the app operator control of the mapping.
+
+To check local recovery, sync both selections to the shared replica APDS,
+stop the origin services, and restart the replica readers with empty Git
+caches and the same selection directories. Clone each repo through the app
+and verify its expected tip and files. The workspace `publish/test-local.sh`
+exercises this flow with disposable stores. This configuration uses explicit
+routes. Repository discovery and on-demand recovery are tracked in the
+[multi-repository Git work order](MULTI_REPOSITORY_GIT_WORK_ORDER.md).
+
 ## Local Anproto Git publishing
 
 Use the local signed Git writer on port 8793 and APDS on port 9000.
