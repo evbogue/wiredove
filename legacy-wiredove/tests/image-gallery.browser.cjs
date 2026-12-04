@@ -114,6 +114,26 @@ const listen=server=>new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
           await dialog.waitFor({state:'hidden'});
           assert.equal(await tile.evaluate(el=>el.getRootNode().activeElement===el),true);
         }
+        // Composer captions live in Markdown alt text; an explicit title wins.
+        await page.evaluate(text=>mount(text), [
+          `![A photo & caption](${origin}/image/1.svg)`,
+          `![Accessible description](${origin}/image/2.svg "Explicit caption")`,
+          `![](${origin}/image/3.svg)`,
+        ].join('\n\n'));
+        const captionTile=page.locator('wiredove-image-gallery .image-gallery-tile').first();
+        await captionTile.locator('img[src]').waitFor();
+        await captionTile.click();
+        const captionViewer=page.getByRole('dialog',{name:'Image viewer'});
+        const caption=captionViewer.locator('.image-popover-caption');
+        assert.equal(await caption.textContent(),'A photo & caption');
+        assert.equal(await caption.isVisible(),true);
+        await captionViewer.getByRole('button',{name:'Next image',exact:true}).click();
+        assert.equal(await caption.textContent(),'Explicit caption');
+        assert.equal(await captionViewer.locator('img').getAttribute('alt'),'Accessible description');
+        await page.keyboard.press('ArrowRight');
+        assert.equal(await caption.textContent(),'');
+        assert.equal(await caption.isHidden(),true);
+        await captionViewer.getByRole('button',{name:'Close image',exact:true}).click();
         // Full website render.meta shell and the actual embed element, not just body rendering.
         for(const kind of ['post','reply','edit']) {
           await page.evaluate(kind=>mountShell(kind),kind);
