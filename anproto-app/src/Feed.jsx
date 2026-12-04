@@ -33,6 +33,8 @@ import { getQueueStatusSnapshot, subscribeQueueStatus } from '../../legacy-wired
 import { announcePeerPost, peerPostsSnapshot, recentPeerFeedReady, olderPeerPostsAvailable, requestOlderPeerPosts, requestHash, saveFirstPage, startPeerSync, subscribePeerPosts, subscribePeerRequest } from './peer-sync'
 
 const feedPollInterval = 10000
+const homeFeedDays = 30
+const homeFeedMaxAge = homeFeedDays * 24 * 60 * 60 * 1000
 
 function ComposerAction({ label, icon: Icon, ...props }) {
   return (
@@ -52,17 +54,26 @@ const emptyThread = { rows: [], path: new Set() }
 const newestFirst = (a, b) => b.timestamp - a.timestamp || a.id.localeCompare(b.id)
 
 function usePageablePosts({ searching, posts, edits, blocked, needle, routeKind, recentReady, followingAuthors, localIds, authorBlocked, authorPosts }) {
+  const [homeCutoff, setHomeCutoff] = useState(() => Date.now() - homeFeedMaxAge)
+  useEffect(() => {
+    if (routeKind) return
+    const updateCutoff = () => setHomeCutoff(Date.now() - homeFeedMaxAge)
+    updateCutoff()
+    const timer = setInterval(updateCutoff, 60_000)
+    return () => clearInterval(timer)
+  }, [routeKind])
+
   return useMemo(() => {
     if (searching) return posts.filter(post => {
       const latest = edits.get(post.id)?.[0] || post
       return !blocked(post.author) && latest.content.toUpperCase().includes(needle)
     })
     if (!routeKind) {
-      return posts.filter(post => (recentReady || localIds.has(post.id))
+      return posts.filter(post => post.timestamp >= homeCutoff && (recentReady || localIds.has(post.id))
         && !blocked(post.author) && (!followingAuthors || followingAuthors.has(post.author)))
     }
     return routeKind === 'author' && !authorBlocked ? authorPosts : emptyPosts
-  }, [searching, posts, edits, blocked, needle, routeKind, recentReady, followingAuthors, localIds, authorBlocked, authorPosts])
+  }, [searching, posts, edits, blocked, needle, routeKind, homeCutoff, recentReady, followingAuthors, localIds, authorBlocked, authorPosts])
 }
 
 function useVirtualPage({ target, threadRows, visiblePage, blocked, sentReplies, searching, byId }) {
@@ -790,9 +801,9 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
           <Button variant="outline" onClick={loadMore}>Load more posts</Button>
         </div>
       )}
-      {!hasMore && !searching && (!route || route.kind === 'author') && olderPeerPostsAvailable(route?.id) && (
+      {!hasMore && route?.kind === 'author' && olderPeerPostsAvailable(route.id) && (
         <div className="flex justify-center">
-          <Button variant="outline" onClick={() => requestOlderPeerPosts(route?.id)}>Load older posts</Button>
+          <Button variant="outline" onClick={() => requestOlderPeerPosts(route.id)}>Load older posts</Button>
         </div>
       )}
       {missingId && (
@@ -814,7 +825,8 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         <Empty className="border">
           <EmptyHeader>
             <EmptyMedia variant="icon"><MessagesSquare /></EmptyMedia>
-            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : following ? (follows.size ? 'No posts from you or people you follow yet' : 'No posts from you yet') : 'No posts yet'}</EmptyTitle>
+            <EmptyTitle>{searching ? 'No matching posts' : route?.kind === 'author' ? 'No posts by this author yet' : route ? 'Nothing found' : following ? (follows.size ? 'No recent posts from you or people you follow' : 'No recent posts from you') : 'No recent posts'}</EmptyTitle>
+            {!route && <EmptyDescription>The home feed shows posts from the last {homeFeedDays} days.</EmptyDescription>}
             {route && !searching && route.kind !== 'author' && <EmptyDescription>This ID was not found in the current feed source.</EmptyDescription>}
           </EmptyHeader>
         </Empty>
