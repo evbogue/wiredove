@@ -249,6 +249,77 @@ any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
 Set `APDS_ALTERNATE_RELAY_URL` to the other site's relay. It appears in Peers
 and connects only when the user selects Connect.
 
+### Enable relay-fed Web Push in production
+
+If posts sent from the app trigger pushes but fresh posts sent directly
+to APDS do not, check the app service's relay poller first. App-server
+saves trigger notifications separately; relay posts depend on a poller
+that is disabled when `NOTIFICATIONS_RELAY_POLL_MS` is unset or zero.
+The PWA toggle and the public VAPID key don't verify that it is running.
+
+1. Start with the domain installed on the phone. Confirm the app unit
+   and the site-local APDS HTTP port before changing anything.
+
+   | Installed site | App unit | Notification relay |
+   | --- | --- | --- |
+   | anproto.com | `anproto-app-anproto.service` | `http://127.0.0.1:9002` |
+   | wiredove.net | `anproto-app-wiredove.service` | `http://127.0.0.1:9001` |
+
+2. Read the running process's poll interval without dumping the rest of
+   its environment. Check that the selected relay supports polling:
+
+   ~~~sh
+   unit=anproto-app-anproto.service    # choose the installed site's unit
+   relay=http://127.0.0.1:9002        # choose its APDS HTTP origin
+   systemctl show "$unit" -p EnvironmentFiles -p DropInPaths
+   pid=$(systemctl show "$unit" -p MainPID --value)
+   if [ "$pid" -gt 0 ]; then
+     sudo awk -v RS='\0' '/^NOTIFICATIONS_RELAY_POLL_MS=/{print}' "/proc/$pid/environ"
+   fi
+   since=$(( ($(date +%s) - 300) * 1000 ))
+   curl -fsS --max-time 10 "$relay/gossip/poll?since=$since" |
+     jq -e '(.messages | type == "array") and (.nextSince | type == "number")'
+   ~~~
+
+   If polling is already enabled, verify the configured relay URL and
+   inspect the service journal before making changes. Do not share the
+   full service environment or subscription records.
+
+3. Record the current values. If polling is off or points at the wrong
+   relay, set both of these on the selected **app** service only. If an
+   existing environment file sets either variable, edit the effective
+   file using plain `NAME=value` lines; it overrides `Environment=`
+   assignments. Otherwise, add a named drop-in such as
+   `/etc/systemd/system/<unit>.d/relay-notifications.conf`:
+
+   ~~~ini
+   [Service]
+   Environment="NOTIFICATIONS_RELAY_POLL_MS=5000"
+   Environment="NOTIFICATIONS_RELAY_URL=http://127.0.0.1:9002"
+   ~~~
+
+   Substitute the matching relay from the table. Reload systemd if the
+   unit or drop-in changed, restart just the selected app unit, and
+   verify the effective poll interval. Keep the existing VAPID keys,
+   subscriptions, and relay cursor.
+
+4. With the phone subscribed to that domain and the PWA backgrounded,
+   publish one fresh signed text post **directly to the selected APDS
+   relay**, not through the app. Verify that the relay serves it and
+   the phone receives one notification. Then confirm an app-published
+   post still alerts. Use fresh posts: notifications expire five
+   minutes after the signed timestamp. If delivery fails, check whether
+   `notification-relay-state.json` in the app's data directory updates,
+   and review `journalctl -u "$unit" --since '10 minutes ago'` for
+   `Relay notification poll failed`, `Push failed`, or
+   `Removing expired subscription`. A recorded notification ID does
+   not prove successful delivery; temporary push failures are not retried.
+
+5. To roll back, restore the previous values or remove only the drop-in
+   added for this change, reload systemd if needed, and restart that app
+   unit. Do not delete data or rotate keys. Repeat on the other domain
+   only after the first passes.
+
 ### Production Git replication
 
 The canonical Wiredove repository is
