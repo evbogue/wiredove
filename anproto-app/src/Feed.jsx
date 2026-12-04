@@ -22,6 +22,7 @@ import { HelpPopover } from './HelpPopover'
 import { MessageAuthorHeader } from './MessageAuthorHeader'
 import { PostBody } from './PostBody'
 import { PostCard } from './PostCard'
+import { replyExcerpt } from './reply-preview.js'
 import { VirtualPosts } from './VirtualPosts'
 import { gitCardType, gitRepositoryId } from './git-records'
 import { ProfileEditorPopover } from './ProfileEditorPopover'
@@ -347,7 +348,12 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     const parentPost = messages.byId.get(id)
     const parentHidden = parentPost && (blocked(parentPost.author) || moderation.muted?.includes(parentPost.author)
       || moderation.hidden?.includes(id))
-    const replyContext = id && { id, author: parentPost && !parentHidden ? authorName(parentPost) : null }
+    const visibleParent = parentPost && !parentHidden
+    const replyContext = id && {
+      id,
+      author: visibleParent ? profiles.get(parentPost.author)?.name?.value || authorName(parentPost) : null,
+      excerpt: visibleParent ? replyExcerpt(parentPost, messages.edits.get(id)?.[0] || parentPost) : '',
+    }
     const recipient = !replyParentId(post) && post.parsed.replyto
     const recipientContext = isMessageHash(recipient) && !blocked(recipient) && {
       id: recipient,
