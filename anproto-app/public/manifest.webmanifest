@@ -4,5 +4,8 @@
   "id": "/",
   "start_url": "/",
   "display": "standalone",
-  "icons": [{ "src": "/dove512x512.png", "sizes": "512x512", "type": "image/png" }]
+  "icons": [
+    { "src": "/anproto-app-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/anproto-app-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
 }
