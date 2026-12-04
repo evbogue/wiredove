@@ -109,6 +109,11 @@ try {
       return fetch(url, options)
     },
   })
+  async function relayIds(origin) {
+    const response = await fetch(origin + '/records/sync')
+    assert.ok(response.ok)
+    return new Set((await response.json()).ids)
+  }
   const tipSignal = AbortSignal.timeout(30000)
   const source = origin => ({ tipsURL: origin + '/gossip/heads/v2', recordsURL: origin + '/records/sync' })
   await tipPeer.hydrate([], tipSignal)
@@ -187,9 +192,14 @@ try {
   assert.deepEqual(tipRequests.map(url => url.pathname), ['/gossip/heads/v2', '/records/sync'])
   assert.equal(tipRequests[1].searchParams.get('id'), live.id)
   await page.getByText('Fixture published after relay switch', { exact: true }).waitFor({ timeout: 20000 })
+  // Browser sync has run, but this reader still owns its own checkpoint
+  // and store. Pulling both relay histories must leave both relays unchanged.
   assert.equal(nodeRecords.has(secondOnly.id), false)
   await nodePeer.refresh(signal)
   assert.deepEqual(nodeRecords, new Map([shared, firstOnly, late, secondOnly, fork, live].map(record => [record.id, record])))
+
+  assert.deepEqual(await relayIds(a), new Set([shared.id, firstOnly.id, late.id]))
+  assert.deepEqual(await relayIds(b), new Set([shared.id, secondOnly.id, fork.id, live.id]))
 
   await stop(second.child)
   await page.reload()

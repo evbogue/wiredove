@@ -38,7 +38,8 @@ export function createArchiveSync({ endpoint, verify, store, onRecord, fetchImpl
     const url = new URL(source)
     url.search = params
     const response = await fetchImpl(url, {
-      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]), cache: 'no-store',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(10000)]),
+      cache: 'no-store', credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer',
     })
     if (!response.ok) throw Error(`Record sync unavailable (${response.status})`)
     return response.json()
@@ -80,8 +81,16 @@ export function createArchiveSync({ endpoint, verify, store, onRecord, fetchImpl
       const page = await request(params, signal)
       if (!validIds(page.ids) || typeof page.cursor !== 'string' ||
           !/^[0-9a-f-]{36}:\d+$/.test(page.cursor) || typeof page.more !== 'boolean' ||
+          typeof page.reset !== 'boolean' ||
           (page.more && (!page.ids.length || page.cursor === next))) {
         throw Error('Invalid record sync page')
+      }
+      // A reset invalidates only this relay's pagination token. Records
+      // already verified in this reader's own store remain available.
+      if (page.reset) {
+        cursor = undefined
+        retry = false
+        next = undefined
       }
       if (!await retrieve(page.ids, signal, onPage) && !retry) {
         retryFrom = next

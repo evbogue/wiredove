@@ -204,3 +204,20 @@ branches, fetches a late predecessor from another relay, and checks
 that an unchanged settled chain needs only the tip request. After a
 new descendant arrives, it checks that tip discovery fetches exactly
 that one envelope. These are request-count checks on loopback.
+
+## Relay and reader state ownership
+
+Each APDS relay owns its signed records, inventory, author-tip index, and
+cursor generation. Each browser or Node reader owns its verified local
+copies, author indexes, pending requests, and pagination position. The
+standalone server forwards sync GET requests over HTTP. It uses no client
+database, filesystem mount, or signing key to answer them. Sync requests
+carry no cookies or referrer. Publishing remains a separate operation
+that sends a signed envelope.
+
+A relay restart, replacement, or purge can invalidate the reader's
+pagination token. The reader starts discovery again from the relay's
+replacement generation and retains its own verified records. A purge is
+local to the relay. Local reader deletion requires its own explicit
+operation. The integration test checks that readers can see the union of
+two histories while each relay retains its own history.
