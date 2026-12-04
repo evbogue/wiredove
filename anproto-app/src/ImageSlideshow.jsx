@@ -49,6 +49,20 @@ function SlidePhoto({ item, resolveImage, mediaOptions }) {
 
   const caption = slideshowCaption(item)
   const originalLink = safeLinkURL(item.link)
+  // src is often a multi-megabyte data: URL; opening that top-level crashes
+  // Firefox on Android. Hand the browser a blob: URL for the same bytes.
+  async function openOriginal(event) {
+    if (!src?.startsWith('data:')) return
+    event.preventDefault()
+    const tab = window.open('', '_blank')
+    try {
+      const blob = await (await fetch(src)).blob()
+      const url = URL.createObjectURL(blob)
+      if (tab) tab.location = url
+      else window.open(url, '_blank', 'noopener')
+      setTimeout(() => URL.revokeObjectURL(url), 60000)
+    } catch { tab?.close() }
+  }
   return (
     <figure className="min-w-0">
       <div className={`relative grid ${stageHeight} place-items-center overflow-hidden bg-muted`}>
@@ -65,7 +79,7 @@ function SlidePhoto({ item, resolveImage, mediaOptions }) {
         {caption && <p tabIndex={0} className="mx-auto max-h-[4.5rem] max-w-[65ch] overflow-y-auto whitespace-pre-wrap leading-6 [overflow-wrap:anywhere]">{caption}</p>}
         {(originalLink || ready) && <div className="flex flex-wrap justify-center gap-x-4 text-sm">
           {originalLink && <a href={originalLink} target="_blank" rel="noopener noreferrer" className="underline">Original link</a>}
-          {ready && <a href={src} target="_blank" rel="noopener noreferrer" className="underline">Open original</a>}
+          {ready && <a href={src} target="_blank" rel="noopener noreferrer" className="underline" onClick={openOriginal}>Open original</a>}
         </div>}
       </figcaption>}
     </figure>
@@ -106,7 +120,7 @@ export default function ImageSlideshow({ request, onClose }) {
         <Carousel opts={{ startIndex: index, align: 'start', loop: false,
           breakpoints: { '(prefers-reduced-motion: reduce)': { duration: 0 } } }}
           aria-label="Post photos" setApi={setApi} className="min-w-0 space-y-3">
-          <DialogTitle ref={heading} tabIndex={-1} className="pr-10 outline-none">Image viewer</DialogTitle>
+          <DialogTitle ref={heading} tabIndex={-1} className="sr-only outline-none">Image viewer</DialogTitle>
           <CarouselContent className="ml-0 [touch-action:pan-y_pinch-zoom]">
             {images.map((item, i) => (
               <CarouselItem key={i} className="pl-0" aria-label={`${i + 1} of ${images.length}`}
