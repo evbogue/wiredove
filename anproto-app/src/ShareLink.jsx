@@ -21,9 +21,10 @@ export function ShareLink({ id, label = 'Share', className, variant = 'ghost', i
   useEffect(() => {
     if (!open || !shareOrigin) return
     const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), 10000)
     reservePublicShare(id, { signal: controller.signal }).then(url => {
       if (!controller.signal.aborted) {
-        setResult({ id, url })
+        setResult({ id, url: url || fallback })
         if (!url) setStatus('This item is not on the public server.')
       }
     }).catch(() => {
@@ -31,11 +32,13 @@ export function ShareLink({ id, label = 'Share', className, variant = 'ghost', i
         setResult({ id, url: fallback })
         setStatus('Using the full public link.')
       }
-    })
-    return () => controller.abort()
+    }).finally(() => clearTimeout(timeout))
+    return () => { clearTimeout(timeout); controller.abort() }
   }, [fallback, id, open])
 
-  const link = shareOrigin ? (result?.id === id ? result.url : null) : fallback
+  // Show the usable full link immediately; the short alias replaces it when
+  // the server answers. A hung reserve must never leave the dialog empty.
+  const link = shareOrigin ? (result?.id === id ? result.url : fallback) : fallback
 
   async function copy() {
     try {
@@ -58,9 +61,9 @@ export function ShareLink({ id, label = 'Share', className, variant = 'ghost', i
             <Input readOnly value={link || ''} onFocus={event => event.target.select()} />
           </FieldLabel>
           <Button onClick={copy} disabled={!link}>Copy link</Button>
-          <div role="status" aria-atomic="true" className={status || (shareOrigin && result?.id !== id) ? undefined : 'sr-only'}>
+          <div role="status" aria-atomic="true" className={status || (shareOrigin && !result) ? undefined : 'sr-only'}>
             {status ? <Alert role={undefined}><AlertDescription>{status}</AlertDescription></Alert>
-              : shareOrigin && result?.id !== id ? 'Preparing link…' : ''}
+              : shareOrigin && !result ? 'Preparing short link…' : ''}
           </div>
         </Field>
       </DialogContent>
