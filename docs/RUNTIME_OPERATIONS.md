@@ -250,13 +250,14 @@ any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
 Set `APDS_ALTERNATE_RELAY_URL` to the other site's relay. It appears in Peers
 and connects only when the user selects Connect.
 
-### Enable relay-fed Web Push in production
+### Troubleshoot relay-fed Web Push in production
 
 If posts sent from the app trigger pushes but fresh posts sent directly
 to APDS do not, check the app service's relay poller first. App-server
-saves trigger notifications separately; relay posts depend on a poller
-that is disabled when `NOTIFICATIONS_RELAY_POLL_MS` is unset or zero.
-The PWA toggle and the public VAPID key don't verify that it is running.
+saves trigger notifications separately. For relay posts, polling defaults
+to every five seconds when `NOTIFICATIONS_RELAY_POLL_MS` is unset. An
+explicit value of zero disables it. Verify polling with the service
+journal and a fresh relay-only post.
 
 1. Start with the domain installed on the phone. Confirm the app unit
    and the site-local APDS HTTP port before changing anything.
@@ -275,14 +276,15 @@ The PWA toggle and the public VAPID key don't verify that it is running.
    systemctl show "$unit" -p EnvironmentFiles -p DropInPaths
    pid=$(systemctl show "$unit" -p MainPID --value)
    if [ "$pid" -gt 0 ]; then
-     sudo awk -v RS='\0' '/^NOTIFICATIONS_RELAY_POLL_MS=/{print}' "/proc/$pid/environ"
+     sudo awk -v RS='\0' '/^NOTIFICATIONS_RELAY_(POLL_MS|URL)=/{print}' "/proc/$pid/environ"
    fi
    since=$(( ($(date +%s) - 300) * 1000 ))
    curl -fsS --max-time 10 "$relay/gossip/poll?since=$since" |
      jq -e '(.messages | type == "array") and (.nextSince | type == "number")'
    ~~~
 
-   If polling is already enabled, verify the configured relay URL and
+   If polling is already enabled, verify the effective relay URL
+   (defaults to `https://pub.wiredove.net`) and
    inspect the service journal before making changes. Do not share the
    full service environment or subscription records.
 
