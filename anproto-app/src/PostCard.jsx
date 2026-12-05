@@ -42,8 +42,11 @@ export function PostCard({ post, repoName, profile, replyContext, recipientConte
         {!concealed && replyContext && (
           <a className="mb-2 block min-w-0 rounded-r-md border-l-2 border-muted-foreground/40 bg-muted/50 px-2 py-1 text-xs text-muted-foreground underline-offset-2 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
             href={socialHref(replyContext.id)}>
-            <span className="block truncate font-medium">
-              {replyContext.author ? 'Replying to ' + replyContext.author : 'Replying to a message'}
+            <span className="flex flex-wrap items-baseline gap-x-2">
+              <span className="min-w-0 truncate font-medium">
+                {replyContext.author ? 'Replying to ' + replyContext.author : 'Replying to a message'}
+              </span>
+              {replyContext.parentEdited && <span className="shrink-0">Parent edited</span>}
             </span>
             {replyContext.excerpt && <span className="block truncate">{replyContext.excerpt}</span>}
           </a>
