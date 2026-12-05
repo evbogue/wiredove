@@ -8,6 +8,7 @@ import { an } from '../vendor/anproto/an.js'
 import { yaml } from '../vendor/apds/yaml.js'
 import { createProtocol } from '../client/protocol.js'
 import { createPublicShare } from '../server/public-share.js'
+import { anprotoMark } from '../client/ui/anproto-mark.js'
 import { createApplicationBackend } from '../application_backend.js'
 
 nacl.setPRNG(bytes => crypto.getRandomValues(bytes))
@@ -75,6 +76,11 @@ test('public shares resolve signed content, reserve collision-safe aliases, and 
   assert.ok(homeHTML.includes('name="apds-browser-database" content="wiredove-shadcn-preview-archive"'))
   assert.ok(homeHTML.includes('src="/client/ui/share-home.js"'))
   assert.ok(homeHTML.includes('Open ANProto App'))
+  const homeMark = homeHTML.match(/<span class="bar-brand" role="img" aria-label="ANProto">(<svg[\s\S]*?<\/svg>)<\/span>/)?.[1]
+  assert.ok(homeMark?.includes('<path d="' + anprotoMark.path + '"'))
+  assert.ok(homeMark.includes('stroke="currentColor"'))
+  assert.ok(homeMark.includes('<circle cx="' + anprotoMark.eye.cx + '"'))
+  assert.ok(!homeMark.includes('M16 7h.01'))
   assert.ok(homeHTML.includes('aria-label="About ANProto"'))
   assert.ok(homeHTML.includes('role="tooltip"'))
   assert.ok(homeHTML.includes('href="https://example.org/"'))
@@ -120,8 +126,8 @@ test('public shares resolve signed content, reserve collision-safe aliases, and 
   assert(noPhotoHTML.includes('aria-label="Author &lt;name&gt;">AU</a>'))
   assert(!noPhotoHTML.includes('<img src="/media/' + 'C'.repeat(43) + '"'))
   assert(!noPhotoHTML.includes('/blobs/'))
-  assert(html.includes('class="bar-brand"'))
-  assert(html.includes('M16 7h.01'))
+  assert(html.includes(homeMark))
+  assert(!html.includes('M16 7h.01'))
   assert(html.includes('aria-label="App" title="App"'))
   assert(html.includes('M5 12h14'))
   assert(!html.includes('/dove_sm.png'))

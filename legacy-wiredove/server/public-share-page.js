@@ -1,14 +1,15 @@
 import { attachmentDisplayBody, isAndFSPlayableMedia } from '../client/andfs.js'
 import { isMessageHash } from '../client/protocol.js'
-import { birdPaths } from '../client/ui/wiredove-bird.js'
+import { anprotoMark } from '../client/ui/anproto-mark.js'
 import { human } from '../client/ui/format.js'
 import { parseMessageBody } from '../client/ui/body.js'
 import { safeLinkURL } from '../client/ui/image-source.js'
 
 const icon = paths => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
   stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths.map(d => `<path d="${d}"/>`).join('')}</svg>`
-const bird = icon(birdPaths)
-// Lucide ArrowRight uses the same stroke settings as the bird.
+const bird = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none"
+  stroke="currentColor" stroke-width="${anprotoMark.strokeWidth}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${anprotoMark.path}"/><circle cx="${anprotoMark.eye.cx}" cy="${anprotoMark.eye.cy}" r="${anprotoMark.eye.r}" fill="currentColor" stroke="none"/></svg>`
+// Lucide ArrowRight.
 const appIcon = icon(['M5 12h14', 'm12 5 7 7-7 7'])
 // Lucide CircleHelp, matching the in-app HelpPopover.
 const helpIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg>`
@@ -111,7 +112,7 @@ export function renderSharePage({ canonicalOrigin, canonical, id, post, profile,
 ${homepage ? `<meta name="apds-browser-database" content="${escape(browserDatabase || 'wiredove-shadcn-preview-archive')}"><script type="module" src="/client/ui/share-home.js"></script>` : ''}
 <link rel="stylesheet" href="/client/ui/image-gallery.css"><script type="module" src="/client/ui/share-gallery.js"></script>
 </head><body>
-<header class="bar"><div><span class="bar-brand" role="img" aria-label="Wiredove">${bird}</span>
+<header class="bar"><div><span class="bar-brand" role="img" aria-label="ANProto">${bird}</span>
 <a class="button" href="${escape(appHref(id))}" aria-label="App" title="App">${appIcon}</a></div></header>
 <main>
 ${post ? `${parent ? '<section aria-label="Parent message">' + card(parent, webID, imagePaths, appHref, playbackPaths, avatarFor(parent)) + '</section>' : ''}${card(post, webID, imagePaths, appHref, playbackPaths, avatarFor(post), sitePage)}`
