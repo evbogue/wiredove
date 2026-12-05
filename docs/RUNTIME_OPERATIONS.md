@@ -218,24 +218,31 @@ An optional `WORKSPACE_GIT_UPSTREAM` supplies read-only Workspace Git views.
 
 ### ANProto App production deployment
 
-Both domains use the same verified source checkout under
-`/opt/anproto-app-releases/<commit>`, with separate systemd units and state:
+All three domains use the verified release selected by
+`/opt/anproto-app-current`. Each systemd service has that symlink as its
+`WorkingDirectory` and keeps its own runtime settings and state.
 
 | Domain | Unit | Loopback port | State |
 | --- | --- | --- | --- |
 | anproto.com | `anproto-app-anproto.service` | 8795 | `/var/lib/shadcn-wiredove` |
 | wiredove.net | `anproto-app-wiredove.service` | 8796 | `/root/wiredove/data` |
+| evbogue.com | `anproto-app-evbogue.service` | 8797 | `/var/lib/anproto-app-evbogue` |
 
-Run `git push` through the local publishing remote. Wait for the production
-replicas to select the signed commit. Clone the exact commit from one of the
-public Git URLs in [production Git replication](#production-git-replication)
-into a fresh release directory, verify HEAD, run `git fsck`, install the locked
-dependencies, and build with `ANPROTO_GIT_REPO` set to the canonical ID.
-Use the standalone feed mode by setting `WIREDOVE_PREVIEW_FEED_BACKEND=` and
-`VITE_WIREDOVE_HOSTED=0`. Back up the effective unit settings, switch both
-working directories, reload systemd, and restart the app units. Check both
-titles, the feed and Git routes, and compare public JavaScript hashes to the
-build. Restore the previous working directories and restart to roll back.
+Run `git push` through the local publishing remote. Verify the signed
+announcement and that the public Wiredove Git replica serves the exact
+published `master` commit. Then run from that checkout:
+
+```sh
+ssh root@evbogue.com bash -s -- "$(git rev-parse HEAD)" < scripts/deploy-production.sh
+```
+
+The command builds once in a fresh directory from the public Git replica
+and reuses a release directory on repeat runs. It switches the shared
+pointer, restarts each service, and checks the public title, JavaScript,
+feed, Git commit and Web Push key. The evbogue.com check also covers its
+signed-out homepage and timeline. A failed rollout restores the previous
+pointer and restarts any services already switched. The command prints
+the backup path containing the previous release and unit settings.
 
 The proxy redirects shadcn.anproto.com to anproto.com, retaining path and query.
 Wiredove uses its existing VAPID configuration and media storage.
