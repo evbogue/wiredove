@@ -167,6 +167,7 @@ try {
     }`,
   }))
   const page = await context.newPage()
+  page.setDefaultTimeout(30000)
   let releaseArchive
   let dropped = 0
   let dropsRemaining = 0
@@ -180,6 +181,9 @@ try {
     }
     await route.continue()
   })
+  // The disposable app has no Git upstream. Use its poll as the signal
+  // that a feed refresh finished, with a deterministic empty response.
+  await page.route('**/gossip/poll', route => route.fulfill({ json: { records: [] } }))
   const nextGitPoll = () => page.waitForResponse(response =>
     new URL(response.url()).pathname === '/gossip/poll', { timeout: 7000 })
   const initialPoll = nextGitPoll()
@@ -193,7 +197,7 @@ try {
   const original = await (await originalPage).json()
   const warm = await fetch(firstApp.origin + '/api/record-sync?' + new URLSearchParams({ cursor: original.cursor }))
   assert.deepEqual(await warm.json(), { ids: [], cursor: original.cursor, reset: false, more: false })
-  await (await initialPoll).finished()
+  await initialPoll
 
   async function returnToTab() {
     await page.evaluate(() => {
@@ -215,7 +219,7 @@ try {
   dropsRemaining = 2
   const reconnected = nextGitPoll()
   await returnToTab()
-  await (await reconnected).finished()
+  await reconnected
   assert.equal(dropped, 2, 'both reconnect retries must be exercised')
   assert.equal(await page.evaluate(() => window.feedErrorFlashed), false)
   const retryFeed = page.getByRole('button', { name: 'Retry feed', exact: true })
@@ -229,7 +233,7 @@ try {
   assert.ok(await cachedPost.isVisible(), 'showing the error must not clear the feed')
   const manuallyRetried = nextGitPoll()
   await retryFeed.click()
-  await (await manuallyRetried).finished()
+  await manuallyRetried
   await retryFeed.waitFor({ state: 'hidden' })
 
   await stop(firstApp.child)

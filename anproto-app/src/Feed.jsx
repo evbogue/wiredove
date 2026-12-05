@@ -120,7 +120,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   const [sentPosts, setSentPosts] = useState([])
   const [localProfile, setLocalProfile] = useState(null)
   const [sentReplies, setSentReplies] = useState([])
-  const [feedError, setFeedError] = useState('')
+  const [feedError, setFeedError] = useState(null)
   const [attempt, setAttempt] = useState(0)
   const [loaded, setLoaded] = useState(false)
   const [profileEdit, setProfileEdit] = useState(null)
@@ -253,9 +253,8 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
   })
   const { posts: visiblePage, pendingCount, hasMore, sentinel, loadMore, showNewPosts } =
     usePostPages(pageablePosts, { view: pagedView, active, localIds })
-  // A failed refresh is non-essential when cached/peer posts are already
-  // visible; keep it in the console and let the next poll retry silently.
-  const showFeedError = Boolean(feedError && !pageablePosts.length && !target && !authorPosts.length)
+  const showFeedError = Boolean(feedError && (feedError.connection ||
+    (!pageablePosts.length && !target && !authorPosts.length)))
   const { virtualPage, visibleIds, repliesByParent } = useVirtualPage({
     target, threadRows, visiblePage, blocked, sentReplies, searching, byId,
   })
@@ -461,7 +460,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
         if (!controller.signal.aborted) {
           setLoaded(true)
           reconnectAttempts = 0
-          setFeedError('')
+          setFeedError(null)
         }
         await refreshGit(AbortSignal.any([controller.signal, AbortSignal.timeout(20000)]))
       } catch (error) {
@@ -474,7 +473,10 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
           if (connectionError && reconnectAttempts < feedReconnectDelays.length) {
             nextDelay = feedReconnectDelays[reconnectAttempts++]
           } else {
-            setFeedError(connectionError ? 'Couldn’t reconnect to refresh the feed.' : error.message)
+            setFeedError({
+              connection: connectionError,
+              message: connectionError ? 'Couldn’t reconnect to refresh the feed.' : error.message,
+            })
           }
         }
       } finally {
@@ -784,7 +786,7 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
       {showFeedError && (
         <Alert variant="destructive">
           <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
-            {feedError}
+            {feedError?.message}
             <Button variant="outline" size="sm" onClick={() => setAttempt(n => n + 1)}>Retry feed</Button>
           </AlertDescription>
         </Alert>
