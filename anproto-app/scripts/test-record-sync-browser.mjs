@@ -157,13 +157,32 @@ try {
   await context.route('**/*', route => new URL(route.request().url()).origin === firstApp.origin
     ? route.continue() : route.abort())
   await context.routeWebSocket('**/*', route => route.close())
+  // Keep the site archive test independent of the third-party module CDN.
+  await context.route('https://esm.sh/gh/evbogue/apds@4934fac/apds.js', route => route.fulfill({
+    contentType: 'application/javascript',
+    headers: { 'access-control-allow-origin': '*' },
+    body: `export const apds = {
+      start: async () => {}, pubkey: async () => null, getOpenedLog: async () => [],
+      getHashLog: async () => [], get: async () => null, getLatest: async () => null,
+    }`,
+  }))
   const page = await context.newPage()
   let releaseArchive
+  let dropped = 0
+  let dropsRemaining = 0
   const archiveReady = new Promise(resolveReady => { releaseArchive = resolveReady })
   await page.route(url => url.pathname === '/api/record-sync' && !url.searchParams.has('id'), async route => {
     await archiveReady
+    if (dropsRemaining > 0) {
+      dropsRemaining--
+      dropped++
+      return route.abort('internetdisconnected')
+    }
     await route.continue()
   })
+  const nextGitPoll = () => page.waitForResponse(response =>
+    new URL(response.url()).pathname === '/gossip/poll', { timeout: 7000 })
+  const initialPoll = nextGitPoll()
   const originalPage = page.waitForResponse(response => response.url().endsWith('/api/record-sync') && response.ok())
   await page.goto(firstApp.origin + '/#author/' + encodeURIComponent(publicKey))
   try {
@@ -174,6 +193,44 @@ try {
   const original = await (await originalPage).json()
   const warm = await fetch(firstApp.origin + '/api/record-sync?' + new URLSearchParams({ cursor: original.cursor }))
   assert.deepEqual(await warm.json(), { ids: [], cursor: original.cursor, reset: false, more: false })
+  await (await initialPoll).finished()
+
+  async function returnToTab() {
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'hidden', { configurable: true, value: true })
+      document.dispatchEvent(new Event('visibilitychange'))
+      Object.defineProperty(document, 'hidden', { configurable: true, value: false })
+      document.dispatchEvent(new Event('visibilitychange'))
+      delete document.hidden
+    })
+  }
+  await page.evaluate(() => {
+    window.feedErrorFlashed = false
+    new MutationObserver(() => {
+      if ([...document.querySelectorAll('button')].some(button => button.textContent === 'Retry feed')) {
+        window.feedErrorFlashed = true
+      }
+    }).observe(document.body, { childList: true, subtree: true })
+  })
+  dropsRemaining = 2
+  const reconnected = nextGitPoll()
+  await returnToTab()
+  await (await reconnected).finished()
+  assert.equal(dropped, 2, 'both reconnect retries must be exercised')
+  assert.equal(await page.evaluate(() => window.feedErrorFlashed), false)
+  const retryFeed = page.getByRole('button', { name: 'Retry feed', exact: true })
+  const cachedPost = page.getByText('Fixture from relay one', { exact: true })
+  assert.ok(await cachedPost.isVisible())
+
+  dropsRemaining = 3
+  await returnToTab()
+  await retryFeed.waitFor({ timeout: 7000 })
+  assert.equal(dropped, 5, 'a sustained outage must exhaust the two quick retries')
+  assert.ok(await cachedPost.isVisible(), 'showing the error must not clear the feed')
+  const manuallyRetried = nextGitPoll()
+  await retryFeed.click()
+  await (await manuallyRetried).finished()
+  await retryFeed.waitFor({ state: 'hidden' })
 
   await stop(firstApp.child)
   const secondApp = await startApp(b)
@@ -207,7 +264,7 @@ try {
   await page.getByText('Fixture from relay two', { exact: true }).waitFor()
   await page.getByText('Fixture published after relay switch', { exact: true }).waitFor()
   await stop(secondApp.child)
-  console.log('Browser and Node sync passed: gossip-first rendering, separate forks, late predecessor, warm poll, relay replacement, incremental publication, and offline reload')
+  console.log('Browser and Node sync passed: gossip-first rendering, separate forks, late predecessor, warm poll, reconnect retries, persistent outage, relay replacement, incremental publication, and offline reload')
 } finally {
   await browser?.close()
   await Promise.all(children.map(stop))
