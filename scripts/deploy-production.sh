@@ -106,13 +106,14 @@ for i in "${!units[@]}"; do
     curl -fsS --max-time 15 "$origin/assets/${asset##*/}" -o "$backup/asset"
     cmp "$asset" "$backup/asset"
   done
-  curl -fsS --max-time 15 "$origin/api/application" -o /dev/null
+  curl -fsS --retry 4 --retry-all-errors --retry-delay 2 --max-time 15 \
+    "$origin/api/application" -o /dev/null
   curl -fsS --max-time 15 "$origin/api/git/$repo/commit?rev=$commit" |
     node -e 'const d=JSON.parse(require("node:fs").readFileSync(0,"utf8")); if(d.details?.hash!==process.argv[1]) process.exit(1)' "$commit"
   curl -fsS --max-time 10 "$origin/vapid-public-key" -o "$backup/$domain.vapid.after"
   cmp "$backup/$domain.vapid" "$backup/$domain.vapid.after"
   if [[ $domain == evbogue.com ]]; then
-    curl -fsS --max-time 15 "$origin/" -o /dev/null
+    curl -fsS --retry 4 --retry-all-errors --retry-delay 2 --max-time 20 "$origin/" -o /dev/null
     curl -fsS --max-time 15 "$origin/timeline/" -o /dev/null
   fi
   echo "Verified $domain at $commit"

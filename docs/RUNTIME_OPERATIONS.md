@@ -208,7 +208,7 @@ Web Push is fed from relay gossip as well as app-server saves by default
 assistants) notify subscribers. Set `NOTIFICATIONS_RELAY_POLL_MS=0` to
 disable, or another interval to tune it. `NOTIFICATIONS_RELAY_URL` defaults
 to `https://pub.wiredove.net`.
-Both application servers require this setting. Node APDS serves the durable
+All three application services require `APDS_ORIGIN`. Node APDS serves the durable
 public record inventory and exact record lookup. Application and share reads
 use that inventory, and new AndFS uploads store blocks and media metadata in
 APDS. Existing AndFS media remains readable from the previous app directory
@@ -247,15 +247,19 @@ the backup path containing the previous release and unit settings.
 The proxy redirects shadcn.anproto.com to anproto.com, retaining path and query.
 Wiredove uses its existing VAPID configuration and media storage.
 
-The existing pub.wiredove.net APDS relay remains active. The two additional
-services `apds-wiredove.service` and `apds-anproto.service` use separate stores on
-loopback ports 9001 and 9002. They peer over WebSocket. The
-`apds-replication.timer` checks and repairs missing signed records once per minute.
-Use `journalctl -u apds-replication.service` to review recent successful pulls and
-any errors. Wiredove uses `wss://apds.wiredove.net/` and Anproto uses
-`wss://apds.anproto.com/`. Each public hostname routes to its own relay store.
-Set `APDS_ALTERNATE_RELAY_URL` to the other site's relay. It appears in Peers
-and connects only when the user selects Connect.
+All three application services use `http://127.0.0.1:9001` for record
+and media storage and the notification poller. Both
+`wss://apds.wiredove.net/` and `wss://apds.anproto.com/` reach the same
+relay on port 9001. The application services leave the alternate relay
+unset because the two hostnames share a store.
+
+The existing pub.wiredove.net relay on port 9000 remains active.
+Port 9002 retains the former Anproto store for rollback and the
+independent Anproto Git replica. The replication timer continues to keep
+signed records current. Use `journalctl -u apds-replication.service` to
+review recent pulls. Check APDS routing by comparing the record inventory
+cursors at both public APDS hostnames with the loopback listener on port
+9001.
 
 ### Troubleshoot relay-fed Web Push in production
 
@@ -267,19 +271,20 @@ explicit value of zero disables it. Verify polling with the service
 journal and a fresh relay-only post.
 
 1. Start with the domain installed on the phone. Confirm the app unit
-   and the site-local APDS HTTP port before changing anything.
+   and the shared APDS HTTP port before changing anything.
 
    | Installed site | App unit | Notification relay |
    | --- | --- | --- |
-   | anproto.com | `anproto-app-anproto.service` | `http://127.0.0.1:9002` |
+   | anproto.com | `anproto-app-anproto.service` | `http://127.0.0.1:9001` |
    | wiredove.net | `anproto-app-wiredove.service` | `http://127.0.0.1:9001` |
+   | evbogue.com | `anproto-app-evbogue.service` | `http://127.0.0.1:9001` |
 
 2. Read the running process's poll interval without dumping the rest of
    its environment. Check that the selected relay supports polling:
 
    ~~~sh
    unit=anproto-app-anproto.service    # choose the installed site's unit
-   relay=http://127.0.0.1:9002        # choose its APDS HTTP origin
+   relay=http://127.0.0.1:9001        # shared APDS HTTP origin
    systemctl show "$unit" -p EnvironmentFiles -p DropInPaths
    pid=$(systemctl show "$unit" -p MainPID --value)
    if [ "$pid" -gt 0 ]; then
@@ -305,7 +310,7 @@ journal and a fresh relay-only post.
    ~~~ini
    [Service]
    Environment="NOTIFICATIONS_RELAY_POLL_MS=5000"
-   Environment="NOTIFICATIONS_RELAY_URL=http://127.0.0.1:9002"
+   Environment="NOTIFICATIONS_RELAY_URL=http://127.0.0.1:9001"
    ~~~
 
    Substitute the matching relay from the table. Reload systemd if the
@@ -333,10 +338,11 @@ journal and a fresh relay-only post.
 ### Production Git replication
 
 The canonical Wiredove repository is
-`KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo`. Both domains expose
+`KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo`. Anproto and Wiredove expose
 `/git/KVK0yrjwSZEeGtWjBKXw-nqnbv0jP95DzDr2u24l9Uo.git` for read-only
-clone and fetch. `ANPROTO_GIT_REPO` selects it in each app. Set
-`ANPROTO_GIT_UPSTREAM` to the site's local replica.
+clone and fetch. Evbogue.com also exposes the repository through its
+configured upstream. `ANPROTO_GIT_REPO` selects it in each app. Set
+`ANPROTO_GIT_UPSTREAM` to the configured local replica.
 
 | Site | Git replica unit | Git origin | APDS origin |
 | --- | --- | --- | --- |
