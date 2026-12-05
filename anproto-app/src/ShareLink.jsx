@@ -98,12 +98,10 @@ export function ShareLink({ id, kind = 'post', className, variant = 'ghost' }) {
             <QrCode aria-hidden="true" />
           </Button>
         </DialogTrigger>
-        <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-2rem)]">
-          <DialogHeader className="pr-8">
-            <DialogTitle>{qrTitle}</DialogTitle>
-          </DialogHeader>
+        <DialogContent aria-describedby={undefined} className="max-h-[calc(100dvh-2rem)] max-w-[min(17rem,calc(100vw-2rem))] pt-11 sm:max-w-[17rem]">
+          <DialogTitle className="sr-only">{qrTitle}</DialogTitle>
           <ShareQr key={link} link={link} />
-          {linkStatus}
+          <div role="status" aria-atomic="true" className="sr-only">{status}</div>
         </DialogContent>
       </Dialog>
     </div>

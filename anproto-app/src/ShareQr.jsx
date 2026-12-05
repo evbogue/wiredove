@@ -29,7 +29,7 @@ export function ShareQr({ link }) {
 
   const code = result?.link === link ? result : null
   return (
-    <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg border p-3 text-center">
+    <div className="flex min-w-0 items-center justify-center text-center">
       {code?.path
         ? <svg role="img" aria-label="QR code for the share link" viewBox={`0 0 ${code.size} ${code.size}`}
             className="aspect-square w-full max-w-56" shapeRendering="crispEdges">

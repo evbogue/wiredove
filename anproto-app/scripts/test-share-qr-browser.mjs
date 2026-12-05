@@ -116,9 +116,11 @@ try {
     assert.equal(await trigger.evaluate((el, sibling) => el.nextElementSibling === sibling,
       await qrTrigger.elementHandle()), true)
     await qrTrigger.click()
-    await dialog.getByRole('heading', { name: qrTitle }).waitFor()
+    await page.getByRole('dialog', { name: qrTitle }).waitFor()
+    assert.ok(await dialog.getByRole('heading', { name: qrTitle }).evaluate(el => el.classList.contains('sr-only')))
     await dialog.getByText('Preparing short link…').waitFor({ state: 'hidden' })
     assert.equal(await decodeVisibleCode(), link)
+    assert.equal(await qr.evaluate(el => getComputedStyle(el.parentElement).borderTopWidth), '0px')
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await qrTrigger.evaluate(el => el === document.activeElement), true)
@@ -149,7 +151,9 @@ try {
     const fullLink = origin + '/' + publicPathID(key)
     await dialog.getByText('Preparing short link…').waitFor()
     assert.equal(await decodeVisibleCode(), fullLink)
-    await dialog.getByText('Using the full public link.').waitFor({ timeout: 15000 })
+    const fallbackStatus = dialog.getByText('Using the full public link.')
+    await fallbackStatus.waitFor({ timeout: 15000 })
+    assert.ok(await fallbackStatus.evaluate(el => el.classList.contains('sr-only')))
     assert.equal(await decodeVisibleCode(), fullLink)
   } finally {
     releaseRequest()
