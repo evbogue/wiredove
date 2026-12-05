@@ -201,8 +201,12 @@ export async function createPublicShare({ origin, appOrigin, upstream, dataDir, 
     }
     const id = homepage ? homepageAuthor : issue || bootstrap ? url.searchParams.get('id') : fullID.test(token) ? token : aliases.get(token)
     if (!fullID.test(id || '')) return new Response('Public item not found', { status: 404 })
+    // Reserving an alias for a post already in the archive must not wait
+    // for a full feed refresh (re-verifying every record). Refresh only
+    // when the item is not yet known.
+    const known = posts.has(id) || profiles.has(id)
     try {
-      await refresh()
+      if (!known) await refresh()
     } catch {
       if (!posts.has(id) && !profiles.has(id)) return new Response('Public feed unavailable', { status: 503 })
     }
