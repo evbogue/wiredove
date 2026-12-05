@@ -99,11 +99,6 @@ class WiredoveImageGallery extends (globalThis.HTMLElement || class {}) {
         cell.classList.remove('image-pending');
         symbol.classList.remove('image-gallery-spinning');
         tile.setAttribute('aria-label', viewLabel); tile.title = viewLabel;
-        if (cardLayout && this.items.length === 1 && image.naturalWidth && image.naturalHeight) {
-          const portrait = image.naturalHeight > image.naturalWidth;
-          cell.classList.toggle('image-gallery-portrait', portrait);
-          cell.style.setProperty('--tile-ratio', portrait ? '1' : String(image.naturalWidth / image.naturalHeight));
-        }
         tile.removeAttribute('aria-busy');
         tile.classList.remove('image-unavailable');
         tile.classList.add('image-loaded');
@@ -172,7 +167,10 @@ class WiredoveImageGallery extends (globalThis.HTMLElement || class {}) {
     if (!IO) { tiles.forEach(tile => tile._load()); return; }
     this._observer = new IO(entries => entries.forEach(entry => {
       if (entry.isIntersecting) { this._observer.unobserve(entry.target); entry.target._load(); }
-    }), { rootMargin: this._options.mediaOptions?.rootMargin ?? '200px' });
+    }), {
+      rootMargin: this._options.mediaOptions?.rootMargin ?? '200px',
+      ...this._options.mediaOptions?.imageObserverOptions,
+    });
     tiles.forEach(tile => this._observer.observe(tile));
   }
   refreshSource(hash, src) {

@@ -4,6 +4,16 @@ import { fileURLToPath } from 'node:url'
 import { createServer } from 'vite'
 import { chromium } from '../../legacy-wiredove/node_modules/playwright/index.mjs'
 
+import { createAndFS } from '../../legacy-wiredove/vendor/andfs/andfs.js'
+import { memoryStore } from '../../legacy-wiredove/vendor/andfs/stores.js'
+
+const portrait = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAIAAAAECAIAAAArjXluAAAAEElEQVR4nGP4z8AARAzYKAB3pAf53le34gAAAABJRU5ErkJggg==', 'base64')
+const landscape = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAIAAADwyuo0AAAAD0lEQVR4nGNg+M+AQMgcAGeyB/k29YCoAAAAAElFTkSuQmCC', 'base64')
+const store = memoryStore()
+const files = createAndFS({ store })
+const portraitID = (await files.add(portrait)).manifestHash
+const landscapeID = (await files.add(landscape)).manifestHash
+
 const root = fileURLToPath(new URL('..', import.meta.url))
 const server = await createServer({
   root,
@@ -12,7 +22,7 @@ const server = await createServer({
     name: 'slideshow-browser-fixture',
     configureServer(vite) {
       vite.middlewares.use(async (req, res, next) => {
-        if (req.url !== '/gallery-fixture.html') return next()
+        if (req.url.split('?')[0] !== '/gallery-fixture.html') return next()
         const html = '<!doctype html><meta name="viewport" content="width=device-width"><div id="app"></div>' +
           '<script type="module" src="/gallery-fixture.mjs"></script>'
         res.writeHead(200, { 'content-type': 'text/html' }).end(await vite.transformIndexHtml(req.url, html))
@@ -39,7 +49,17 @@ const server = await createServer({
           '![Photo unavailable](' + urls[4] + ')',
         ].join('\\n')
         if (matchMedia('(prefers-color-scheme: dark)').matches) document.documentElement.classList.add('dark')
-        createRoot(document.getElementById('app')).render(React.createElement('main', null,
+        if (location.search === '?lookahead') {
+          createRoot(document.getElementById('app')).render(React.createElement('main', {
+            style: { paddingTop: 'calc(100vh + 150px)', display: 'grid', gridTemplateColumns: '1fr 1fr' },
+          },
+          React.createElement('section', { id: 'portrait' }, React.createElement(PostBody, {
+            body: '![Portrait](/#${portraitID})',
+          })),
+          React.createElement('section', { id: 'landscape' }, React.createElement(PostBody, {
+            body: '![Landscape](/#${landscapeID})',
+          }))))
+        } else createRoot(document.getElementById('app')).render(React.createElement('main', null,
           React.createElement('section', { id: 'post' }, React.createElement(PostBody, { body })),
           React.createElement('section', { id: 'draft' }, React.createElement(DraftAttachmentsPreview, {
             attachments: [{ file: new File([png], 'draft.png', { type: 'image/png' }), alt: 'Draft caption' }],
@@ -60,6 +80,18 @@ try {
       viewport: mobile ? { width: 390, height: 360 } : { width: 1200, height: 800 },
     })
     await context.route('**/*', route => new URL(route.request().url()).origin === origin ? route.continue() : route.abort())
+    await context.route('https://esm.sh/gh/evbogue/apds@4934fac/apds.js', route => route.fulfill({
+      contentType: 'application/javascript',
+      headers: { 'access-control-allow-origin': '*' },
+      body: `
+        const blocks = new Map()
+        export const apds = {
+          start: async () => {},
+          get: async id => blocks.get(id),
+          put: async (id, value) => { blocks.set(id, value) },
+        }
+      `,
+    }))
     const page = await context.newPage()
     const errors = []
     page.on('pageerror', error => errors.push(error.message))
@@ -115,10 +147,62 @@ try {
     await viewer.getByText('Draft caption', { exact: true }).waitFor()
     await viewer.getByRole('button', { name: 'Close', exact: true }).click()
     await viewer.waitFor({ state: 'hidden' })
+    let releaseImages
+    const imageGate = new Promise(resolve => { releaseImages = resolve })
+    let requestedBlocks = 0
+    let requestedFiles = 0
+    await page.route('**/blobs/*', async route => {
+      if (new URL(route.request().url()).origin !== origin) return route.abort()
+      requestedBlocks++
+      await imageGate
+      const id = new URL(route.request().url()).pathname.split('/').at(-1)
+      const block = id === landscapeID ? null : await store.get(id)
+      return block ? route.fulfill({ body: Buffer.from(block) }) : route.fulfill({ status: 404 })
+    })
+    await page.route('**/media/' + landscapeID, async route => {
+      requestedFiles++
+      await route.fulfill({ contentType: 'image/png', body: landscape })
+    })
+    try {
+      await page.goto(origin + '/gallery-fixture.html?lookahead')
+      const cells = page.locator('.image-gallery-cell')
+      await cells.first().waitFor()
+      const bounds = await cells.evaluateAll(elements => elements.map(element => {
+        const { width, height, top } = element.getBoundingClientRect()
+        return { width, height, top }
+      }))
+      assert.equal(bounds.length, 2)
+      for (const { width, height, top } of bounds) {
+        assert.ok(top > (mobile ? 360 : 800), 'Image must start below the viewport')
+        assert.ok(Math.abs(width - height * 4 / 3) < 1, 'Image must reserve a 4:3 frame')
+      }
+      if (requestedBlocks === 0) await page.waitForRequest(request =>
+        request.url().startsWith(origin + '/blobs/'), { timeout: 3000 })
+      releaseImages()
+      for (const [index, [width, height]] of [[2, 4], [4, 2]].entries()) {
+        const cell = cells.nth(index)
+        const image = cell.locator('img')
+        await page.waitForFunction(element => element.naturalWidth > 0, await image.elementHandle(), { timeout: 8000 })
+          .catch(async error => {
+            throw new Error(`Fixture ${width}×${height} failed after ${requestedBlocks} block and ${requestedFiles} file requests: ${await cell.innerText()}`, { cause: error })
+          })
+        const actual = await image.evaluate(element => ({
+          width: element.naturalWidth, height: element.naturalHeight, fit: getComputedStyle(element).objectFit,
+        }))
+        assert.deepEqual(actual, { width, height, fit: 'contain' })
+        const loaded = await cell.boundingBox()
+        assert.equal(loaded.width, bounds[index].width)
+        assert.equal(loaded.height, bounds[index].height)
+        assert.equal(loaded.y, bounds[index].top)
+      }
+      assert.equal(requestedFiles, 1, 'Image without blocks must load from its verified file URL')
+    } finally {
+      releaseImages()
+    }
     assert.deepEqual(errors, [])
     await context.close()
   }
-  console.log('Shadcn slideshow passed desktop/light and touch mobile/dark.')
+  console.log('Slideshow and AndFS image lookahead passed desktop/light and touch mobile/dark.')
 } finally {
   await browser?.close()
   await server.close()
