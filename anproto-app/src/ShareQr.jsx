@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export function ShareQr({ id, link }) {
+export function ShareQr({ link }) {
   const [result, setResult] = useState(null)
   useEffect(() => {
     let active = true
@@ -29,7 +29,7 @@ export function ShareQr({ id, link }) {
 
   const code = result?.link === link ? result : null
   return (
-    <div id={id} className="flex min-w-0 flex-col items-center gap-2 rounded-lg border p-3 text-center">
+    <div className="flex min-w-0 flex-col items-center gap-2 rounded-lg border p-3 text-center">
       {code?.path
         ? <svg role="img" aria-label="QR code for the share link" viewBox={`0 0 ${code.size} ${code.size}`}
             className="aspect-square w-full max-w-56" shapeRendering="crispEdges">
@@ -37,7 +37,7 @@ export function ShareQr({ id, link }) {
             <path d={code.path} fill="#000" />
           </svg>
         : <p role="status" className="text-xs text-muted-foreground">
-            {code?.error ? 'Couldn’t create a QR code. You can still copy the link.' : 'Preparing QR code…'}
+            {code?.error ? 'Couldn’t create a QR code. Use Share to copy the link.' : 'Preparing QR code…'}
           </p>}
     </div>
   )

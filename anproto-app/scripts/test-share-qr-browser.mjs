@@ -69,7 +69,10 @@ try {
   await page.getByRole('heading', { name: 'QR Author' }).waitFor()
   const profileButton = page.getByRole('button', { name: 'Share profile' })
   assert.match(await profileButton.innerText(), /Share/)
-  const postButton = page.locator('[data-post-id]').filter({ hasText: 'Share QR fixture' }).getByRole('button', { name: 'Share', exact: true })
+  const profileQr = page.getByRole('button', { name: 'Profile QR code' })
+  const postCard = page.locator('[data-post-id]').filter({ hasText: 'Share QR fixture' })
+  const postButton = postCard.getByRole('button', { name: 'Share', exact: true })
+  const postQr = postCard.getByRole('button', { name: 'Post QR code' })
   const dialog = page.getByRole('dialog')
   const qr = dialog.getByRole('img', { name: 'QR code for the share link' })
   async function decodeVisibleCode() {
@@ -87,21 +90,18 @@ try {
     })
     return jsQR(Uint8ClampedArray.from(pixels), size, size, { inversionAttempts: 'dontInvert' })?.data
   }
-  for (const [trigger, title, id, expectedText] of [
-    [profileButton, 'Share profile', key, 'Profile for the QR test.'],
-    [postButton, 'Share message', post.id, 'Share QR fixture'],
+  for (const [trigger, qrTrigger, title, qrTitle, id, expectedText] of [
+    [profileButton, profileQr, 'Share profile', 'Profile QR code', key, 'Profile for the QR test.'],
+    [postButton, postQr, 'Share message', 'Post QR code', post.id, 'Share QR fixture'],
   ]) {
     await trigger.click()
     await dialog.getByRole('heading', { name: title }).waitFor()
     await dialog.getByText('Preparing short link…').waitFor({ state: 'hidden' })
-    const show = dialog.getByRole('button', { name: 'Show QR code' })
-    await show.click()
-    await qr.waitFor()
-    assert.equal(await dialog.getByText(/scan with the camera|copy the link or show a qr code/i).count(), 0)
+    assert.equal(await qr.count(), 0)
+    assert.equal(await dialog.getByRole('button', { name: /QR code/ }).count(), 0)
     const link = await dialog.getByRole('textbox', { name: 'Share link' }).inputValue()
     assert.equal(new URL(link).origin, origin)
     assert.equal(new URL(link).pathname, '/' + publicPathID(id).slice(0, 8))
-    assert.equal(await decodeVisibleCode(), link)
     const shared = await fetch(link)
     assert.ok(shared.ok)
     const html = await shared.text()
@@ -110,11 +110,18 @@ try {
     await dialog.getByRole('button', { name: 'Copy link' }).click()
     await dialog.getByText('Link copied.').waitFor()
     assert.equal(await page.evaluate(() => navigator.clipboard.readText()), link)
-    await dialog.getByRole('button', { name: 'Hide QR code' }).click()
-    await qr.waitFor({ state: 'hidden' })
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
     assert.equal(await trigger.evaluate(el => el === document.activeElement), true)
+    assert.equal(await trigger.evaluate((el, sibling) => el.nextElementSibling === sibling,
+      await qrTrigger.elementHandle()), true)
+    await qrTrigger.click()
+    await dialog.getByRole('heading', { name: qrTitle }).waitFor()
+    await dialog.getByText('Preparing short link…').waitFor({ state: 'hidden' })
+    assert.equal(await decodeVisibleCode(), link)
+    await page.keyboard.press('Escape')
+    await dialog.waitFor({ state: 'hidden' })
+    assert.equal(await qrTrigger.evaluate(el => el === document.activeElement), true)
   }
 
   // An item absent on the public server can still be shared as a clean,
@@ -123,10 +130,11 @@ try {
   await profileButton.click()
   await dialog.getByText('Not on the public share server.', { exact: false }).waitFor()
   assert.equal(await qr.count(), 0)
-  await dialog.getByRole('button', { name: 'Show QR code' }).click()
-  await qr.waitFor()
   const appLink = origin + '/app#author/' + encodeURIComponent(key)
   assert.equal(await dialog.getByRole('textbox', { name: 'App link' }).inputValue(), appLink)
+  await page.keyboard.press('Escape')
+  await profileQr.click()
+  await dialog.getByText('Not on the public share server.', { exact: false }).waitFor()
   assert.equal(await decodeVisibleCode(), appLink)
   await page.keyboard.press('Escape')
   await page.unroute('**/api/share?*')
@@ -137,14 +145,11 @@ try {
     await route.abort().catch(() => {})
   })
   try {
-    await profileButton.click()
+    await profileQr.click()
     const fullLink = origin + '/' + publicPathID(key)
     await dialog.getByText('Preparing short link…').waitFor()
-    assert.equal(await dialog.getByRole('textbox', { name: 'Share link' }).inputValue(), fullLink)
-    await dialog.getByRole('button', { name: 'Show QR code' }).click()
     assert.equal(await decodeVisibleCode(), fullLink)
     await dialog.getByText('Using the full public link.').waitFor({ timeout: 15000 })
-    assert.equal(await dialog.getByRole('textbox', { name: 'Share link' }).inputValue(), fullLink)
     assert.equal(await decodeVisibleCode(), fullLink)
   } finally {
     releaseRequest()
