@@ -349,10 +349,12 @@ export function Feed({ siteApp, readOnly, waitingForIdentity, active, hash, name
     const parentHidden = parentPost && (blocked(parentPost.author) || moderation.muted?.includes(parentPost.author)
       || moderation.hidden?.includes(id))
     const visibleParent = parentPost && !parentHidden
+    const parentEdit = visibleParent ? messages.edits.get(id)?.[0] : undefined
     const replyContext = id && {
       id,
       author: visibleParent ? profiles.get(parentPost.author)?.name?.value || authorName(parentPost) : null,
-      excerpt: visibleParent ? replyExcerpt(parentPost, messages.edits.get(id)?.[0] || parentPost) : '',
+      excerpt: visibleParent ? replyExcerpt(parentPost, parentEdit || parentPost) : '',
+      parentEdited: Boolean(parentEdit),
     }
     const recipient = !replyParentId(post) && post.parsed.replyto
     const recipientContext = isMessageHash(recipient) && !blocked(recipient) && {
